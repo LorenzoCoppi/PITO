@@ -191,20 +191,23 @@ Coppi is interested in the margins of language: the smudge, the error, what rema
 const $=s=>document.querySelector(s),$$=s=>document.querySelectorAll(s);
 const K=5,AR=['4/5','3/2','1/1','5/4','2/3'];
 
-/* Foglio Google (live) + media.json; fallback works.json. Override: window.PITO_DATA_URL */
+/* Apps Script (foglio+Drive) → fallback OpenSheet+media.json → works.json */
+/* Dopo il deploy, incolla l'URL …/exec qui (o window.PITO_DATA_URL) */
+const APPS_SCRIPT_URL = window.PITO_DATA_URL || '';
 const SHEET_ID = '1anDpqTO2UTa74BHvwwvTNntYRfvMWSJHxs9yFl3q7kc';
 const SHEET_URLS = [
   `https://opensheet.elk.sh/${SHEET_ID}/pito_opere`,
   `https://opensheet.elk.sh/${SHEET_ID}/1`
 ];
 const MEDIA_URL = 'data/media.json';
-const FALLBACK_URL = window.PITO_DATA_URL || 'data/works.json';
+const FALLBACK_URL = 'data/works.json';
 
 let P = [];
 const SER={it:'In origine era la parola',en:'In origine era la parola'};
 const n=p=>p.imgs.length||1,pad=i=>String(i+1).padStart(2,'0');
-const B=(a,b)=>`data-it="${a}" data-en="${b}">${a}`;
-const im=(p,i,k)=>p.imgs[k]?`<img src="${p.imgs[k]}" alt="${p.t} ${k+1}" loading="lazy" draggable="false">`:`<div class="ph m">—</div>`;
+const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+const B=(a,b)=>`data-it="${esc(a)}" data-en="${esc(b)}">${a}`;
+const im=(p,i,k)=>p.imgs[k]?`<img src="${esc(p.imgs[k])}" alt="${esc(p.t)} ${k+1}" loading="lazy" draggable="false">`:`<div class="ph m">—</div>`;
 let L='it',cp=0,ck=0;
 
 function normKey(s){
@@ -289,6 +292,17 @@ async function loadWorksFromSheet(){
   return works;
 }
 
+async function loadWorksFromAppsScript(){
+  if(!APPS_SCRIPT_URL) throw new Error('APPS_SCRIPT_URL non impostato');
+  const res = await fetch(APPS_SCRIPT_URL,{cache:'no-store'});
+  if(!res.ok) throw new Error('Apps Script HTTP '+res.status);
+  const data = await res.json();
+  if(data.ok === false) throw new Error(data.error || 'Apps Script error');
+  const works = data.works || data;
+  if(!Array.isArray(works) || !works.length) throw new Error('Nessuna opera da Apps Script');
+  return works;
+}
+
 async function loadWorksFallback(){
   const res = await fetch(FALLBACK_URL,{cache:'no-store'});
   if(!res.ok) throw new Error('HTTP '+res.status);
@@ -335,8 +349,8 @@ function paintLists(){
   P.forEach(p=>{if(p.ws){p.imgs=p.ws.flatMap(w=>w.imgs);p.ar=p.ws.flatMap(w=>w.ar);p.credits=p.ws.flatMap(w=>w.credits||[])}});
   $('#mn').innerHTML=P.map((p,i)=>`<button data-i="${i}" data-h><span class="a">${p.t}</span><span class="b">${p.t}</span></button>`).join('');
   $('#gl').innerHTML=P.map((p,i)=>`<section class="pj" id="p${i}" data-i="${i}">`+
-   `<figure class="f ${i%2?'l':'r'}${(p.ar[0]||0)>1.3?' w':''}${p.lay?' stk':''}" data-o="${i}" data-h style="aspect-ratio:${p.ar[0]||1}">${(p.lay||[]).map((x,j)=>`<div class="lay" style="--k:${j+1}">${p.imgs[x]?`<img src="${p.imgs[x]}" alt="">`:'<div class="ph"></div>'}</div>`).reverse().join('')}${im(p,i,0)}<figcaption class="m">(${i+1})${p.lay?' → '+p.ws.length:''}</figcaption></figure>`+`</section>`).join('');
-  $('#ls').innerHTML=P.map((p,i)=>`${p.ser&&!(P[i-1]&&P[i-1].ser)?`<div class="sh m" ${B('Serie — '+SER.it,'Series — '+SER.en)}</div>`:''}<div class="row${p.ser?' sr':''}" id="r${i}" data-i="${i}" data-o="${i}" data-h><span class="m">${pad(i)}</span><div><h3>${p.t.split('\n')[0]}</h3><span class="m" ${B(p.te[0],p.te[1])}</span></div><span class="m">${p.y||''}</span><div class="th">${Array.from({length:Math.min(n(p),8)},(_,k)=>`<i>${p.imgs[k]?`<img src="${p.imgs[k]}" alt="">`:''}</i>`).join('')}</div></div>`).join('');
+   `<figure class="f ${i%2?'l':'r'}${(p.ar[0]||0)>1.3?' w':''}${p.lay?' stk':''}" data-o="${i}" data-h style="aspect-ratio:${p.ar[0]||1}">${(p.lay||[]).map((x,j)=>`<div class="lay" style="--k:${j+1}">${p.imgs[x]?`<img src="${esc(p.imgs[x])}" alt="">`:'<div class="ph"></div>'}</div>`).reverse().join('')}${im(p,i,0)}<figcaption class="m">(${i+1})${p.lay?' → '+p.ws.length:''}</figcaption></figure>`+`</section>`).join('');
+  $('#ls').innerHTML=P.map((p,i)=>`${p.ser&&!(P[i-1]&&P[i-1].ser)?`<div class="sh m" ${B('Serie — '+SER.it,'Series — '+SER.en)}</div>`:''}<div class="row${p.ser?' sr':''}" id="r${i}" data-i="${i}" data-o="${i}" data-h><span class="m">${pad(i)}</span><div><h3>${p.t.split('\n')[0]}</h3><span class="m" ${B(p.te[0],p.te[1])}</span></div><span class="m">${p.y||''}</span><div class="th">${Array.from({length:Math.min(n(p),8)},(_,k)=>`<i>${p.imgs[k]?`<img src="${esc(p.imgs[k])}" alt="">`:''}</i>`).join('')}</div></div>`).join('');
 }
 
 function finishPreloader(){
@@ -357,10 +371,15 @@ async function boot(){
   try{
     let works;
     try{
-      works = await loadWorksFromSheet();
-    }catch(sheetErr){
-      console.warn('Foglio non disponibile, uso fallback', sheetErr);
-      works = await loadWorksFallback();
+      works = await loadWorksFromAppsScript();
+    }catch(appsErr){
+      console.warn('Apps Script non disponibile, provo foglio+media', appsErr);
+      try{
+        works = await loadWorksFromSheet();
+      }catch(sheetErr){
+        console.warn('Foglio non disponibile, uso works.json', sheetErr);
+        works = await loadWorksFallback();
+      }
     }
     P = works.map(normalizeWork);
     paintLists();
@@ -427,7 +446,7 @@ const ex=s=>{const c=s.replace(/\s+/g,' ');if(c.length<340)return c;const x=c.sl
 let wl=0,SL=[],SW=null,GO=null,c2g=0,SERK={},WK=null;
 function renderSer(i){const p=P[i],pr=(i+P.length-1)%P.length,nx=(i+1)%P.length;cp=i;SL=[];
  let o=0;p.ws.forEach((w,wi)=>{SL.push([wi,w.imgs[0]||null,o]);o+=w.imgs.length});
- $('#pp').innerHTML=`<div class="sp" style="--n:${SL.length-1}"><div class="spin ph2"><div class="pi"><button class="m" id="bkh" data-h ${B('← TUTTI I PROGETTI','← ALL PROJECTS')}</button><div id="sx"></div></div><div><div class="hz" id="hz">${SL.map((s,k)=>`<figure class="hs${s[1]?'':' noz'}" data-p="${i}" data-w="${s[0]}" data-s="${k}" data-k="${s[2]}" data-h>${s[1]?`<img src="${s[1]}" alt="${p.ws[s[0]].t}" draggable="false">`:'<div class="ph m">—</div>'}<figcaption class="m">(${k+1})${p.ws[s[0]].long?' · ↓':p.ws[s[0]].imgs.length>1?' · '+p.ws[s[0]].imgs.length+' ↓':''}</figcaption></figure>`).join('')}</div><div class="hn m"><button data-hz="-1" data-h>←</button><span id="hc"></span><button data-hz="1" data-h>→</button></div></div></div></div><div class="pn m"><button data-bk="${pr}" data-h>← ${P[pr].t}</button><button data-bk="${nx}" data-h>${P[nx].t} →</button></div>`;
+ $('#pp').innerHTML=`<div class="sp" style="--n:${SL.length-1}"><div class="spin ph2"><div class="pi"><button class="m" id="bkh" data-h ${B('← TUTTI I PROGETTI','← ALL PROJECTS')}</button><div id="sx"></div></div><div><div class="hz" id="hz">${SL.map((s,k)=>`<figure class="hs${s[1]?'':' noz'}" data-p="${i}" data-w="${s[0]}" data-s="${k}" data-k="${s[2]}" data-h>${s[1]?`<img src="${esc(s[1])}" alt="${esc(p.ws[s[0]].t)}" draggable="false">`:'<div class="ph m">—</div>'}<figcaption class="m">(${k+1})${p.ws[s[0]].long?' · ↓':p.ws[s[0]].imgs.length>1?' · '+p.ws[s[0]].imgs.length+' ↓':''}</figcaption></figure>`).join('')}</div><div class="hn m"><button data-hz="-1" data-h>←</button><span id="hc"></span><button data-hz="1" data-h>→</button></div></div></div></div><div class="pn m"><button data-bk="${pr}" data-h>← ${P[pr].t}</button><button data-bk="${nx}" data-h>${P[nx].t} →</button></div>`;
  const hz=$('#hz'),sp=$('.sp'),sk=$('.spin');let c2=-1;
  const rng=()=>Math.max(1,sp.offsetHeight-sk.offsetHeight);
  const sc=()=>Math.min(rng(),Math.max(0,90-sp.getBoundingClientRect().top));
@@ -450,7 +469,7 @@ function renderPj(i){const p=P[i],pr=(i+P.length-1)%P.length,nx=(i+1)%P.length;c
  `</div></div><div class="pn m"><button data-bk="${pr}" data-h>← ${P[pr].t}</button><button data-bk="${nx}" data-h>${P[nx].t} →</button></div>`;setLang(L)}
 function renderWk(i,wi){const p=P[i],w=p.ws[wi],W=p.ws.length,pr=(wi+W-1)%W,nx=(wi+1)%W;cp=-1;WK={t:w.t,imgs:w.imgs,ar:w.ar,credits:w.credits||[]};SERK[i]=wi;
  $('#pp').innerHTML=`<div class="ph2${w.long?' lng':''}"><div class="pi"><button class="m" data-bk="${i}" data-h>← ${p.t}</button><h1>${w.t}</h1><p class="m" ${B(tl(w,0),tl(w,1))}</p><p ${B(w.it,w.en||w.it)}</p></div><div class="pc">`+
- w.imgs.map((s,k)=>`<figure class="f ${k%2?'l':'r'}${w.ar[k]>1.3?' w':''}" data-p="-1" data-k="${k}" data-h style="aspect-ratio:${w.ar[k]}"><img src="${s}" alt="${w.t} ${k+1}" loading="lazy" draggable="false"><figcaption class="m">(${k+1})</figcaption></figure>`).join('')+
+ w.imgs.map((s,k)=>`<figure class="f ${k%2?'l':'r'}${w.ar[k]>1.3?' w':''}" data-p="-1" data-k="${k}" data-h style="aspect-ratio:${w.ar[k]}"><img src="${esc(s)}" alt="${esc(w.t)} ${k+1}" loading="lazy" draggable="false"><figcaption class="m">(${k+1})</figcaption></figure>`).join('')+
  `</div></div><div class="pn m"><button data-wk="${i+1}-${pr+1}" data-h>← ${p.ws[pr].t}</button><button data-wk="${i+1}-${nx+1}" data-h>${p.ws[nx].t} →</button></div>`;setLang(L)}
 function route(){const m=/^#progetto-(\d+)(?:-opera-(\d+))?$/.exec(location.hash),i=m?+m[1]-1:-1,wi=m&&m[2]?+m[2]-1:-1,on=document.body.classList.contains('pp');
  about(false);shut();
