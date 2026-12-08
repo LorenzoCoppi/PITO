@@ -193,7 +193,7 @@ const K=5,AR=['4/5','3/2','1/1','5/4','2/3'];
 
 /* Apps Script (foglio+Drive) → fallback OpenSheet+media.json → works.json */
 /* Dopo il deploy, incolla l'URL …/exec qui (o window.PITO_DATA_URL) */
-const APPS_SCRIPT_URL = window.PITO_DATA_URL || 'https://script.google.com/macros/s/AKfycbyq8buu-c2p7ICFIHjUjnYqH0WiEU-px2VyPt-5Pbh-DObImpUFmvO0TeMYxnTcDU-JzA/exec';
+const APPS_SCRIPT_URL = window.PITO_DATA_URL || 'https://script.google.com/macros/s/AKfycbxG3Fzve_Y5hCSLp4kyjLrYmjyvWCdp6h4r1wesQRSDsHfQuRYJwJjTFP4GDoOBhfNaMQ/exec';
 const SHEET_ID = '1anDpqTO2UTa74BHvwwvTNntYRfvMWSJHxs9yFl3q7kc';
 const SHEET_URLS = [
   `https://opensheet.elk.sh/${SHEET_ID}/pito_opere`,
@@ -201,6 +201,7 @@ const SHEET_URLS = [
 ];
 const MEDIA_URL = 'data/media.json';
 const FALLBACK_URL = 'data/works.json';
+const SERIES_URL = 'data/series.json';
 
 let P = [];
 const SER={it:'In origine era la parola',en:'In origine era la parola'};
@@ -209,6 +210,7 @@ const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(
 const B=(a,b)=>`data-it="${esc(a)}" data-en="${esc(b)}">${a}`;
 const im=(p,i,k)=>p.imgs[k]?`<img src="${esc(p.imgs[k])}" alt="${esc(p.t)} ${k+1}" loading="lazy" draggable="false">`:`<div class="ph m">—</div>`;
 let L='it',cp=0,ck=0;
+let SERIES_META = null;
 
 function normKey(s){
   return String(s||'').toLowerCase().trim()
@@ -313,7 +315,7 @@ async function loadWorksFallback(){
   return works;
 }
 
-function normalizeWork(w){
+function normalizePiece(w){
   const te = Array.isArray(w.te) ? w.te : [w.te||'', w.te||''];
   const rawImgs = Array.isArray(w.imgs) ? w.imgs : [];
   const rawCredits = Array.isArray(w.credits) ? w.credits : [];
@@ -339,10 +341,149 @@ function normalizeWork(w){
     ar
   };
   if(w.link) out.link = w.link;
-  if(w.lay) out.lay = w.lay;
-  if(w.ws) out.ws = w.ws;
-  if(w.ser) out.ser = w.ser;
+  if(w.long) out.long = true;
   return out;
+}
+
+function layFromWs(ws){
+  if(!ws || ws.length < 2) return null;
+  const lay = [];
+  let offset = 0;
+  for(let i=0;i<ws.length && lay.length<2;i++){
+    const nImg = (ws[i].imgs||[]).length;
+    if(i>0 && nImg>0) lay.push(offset);
+    offset += nImg;
+  }
+  return lay.length ? lay : null;
+}
+
+function normalizeWork(w){
+  const out = normalizePiece(w);
+  if(w.ser) out.ser = w.ser;
+  if(Array.isArray(w.ws) && w.ws.length){
+    out.ws = w.ws.map(normalizePiece);
+    out.lay = Array.isArray(w.lay) && w.lay.length ? w.lay : layFromWs(out.ws);
+  }else if(Array.isArray(w.lay) && w.lay.length){
+    out.lay = w.lay;
+  }
+  return out;
+}
+
+function seriesMetaFor(title){
+  if(!SERIES_META) return null;
+  const want = normKey(title);
+  for(const key of Object.keys(SERIES_META)){
+    if(normKey(key) === want) return SERIES_META[key];
+  }
+  return null;
+}
+
+function scoreSeriesMatch(spec, piece){
+  const hay = normKey([piece.t, piece.cartella, piece.folder].filter(Boolean).join(' '));
+  const needles = Array.isArray(spec.match) && spec.match.length
+    ? spec.match
+    : [spec.t];
+  let best = 0;
+  needles.forEach(n=>{
+    const needle = normKey(n);
+    if(!needle) return;
+    if(hay === needle) best = Math.max(best, 100);
+    else if(hay.includes(needle) || needle.includes(hay)) best = Math.max(best, 60 + Math.min(needle.length, 20));
+  });
+  return best;
+}
+
+function enrichWorkSeries(work){
+  const meta = seriesMetaFor(work.t);
+  if(!meta || !Array.isArray(meta.ws) || !meta.ws.length){
+    if(work.ws && !work.lay) work.lay = layFromWs(work.ws);
+    return work;
+  }
+
+  const pack = (spec, imgs, credits, cur={})=>{
+    const te = (cur.te && (cur.te[0]||cur.te[1])) ? cur.te : spec.te;
+    const piece = normalizePiece({
+      t: spec.t || cur.t || '',
+      y: cur.y || spec.y,
+      te,
+      d: cur.d || spec.d,
+      it: cur.it || spec.it,
+      en: cur.en || spec.en || spec.it,
+      long: cur.long || spec.long,
+      imgs,
+      credits,
+      ar: imgs.map(()=>1.5)
+    });
+    if(spec.long || cur.long) piece.long = true;
+    return piece;
+  };
+
+  if(Array.isArray(work.ws) && work.ws.length){
+    const pool = work.ws.map((p,i)=>({p, i, used:false}));
+    work.ws = meta.ws.map(spec=>{
+      let best = null, bestScore = 0;
+      pool.forEach(item=>{
+        if(item.used) return;
+        const score = scoreSeriesMatch(spec, item.p);
+        if(score > bestScore){ bestScore = score; best = item; }
+      });
+      if(best && bestScore > 0){
+        best.used = true;
+        const imgs = best.p.imgs || [];
+        const credits = best.p.credits || imgs.map(()=>'');
+        return pack(spec, imgs, credits, best.p);
+      }
+      return pack(spec, [], []);
+    });
+    // se il matching fallisce quasi tutto, riparti per indici / conteggi
+    const filled = work.ws.filter(w=> (w.imgs||[]).length).length;
+    if(filled < Math.min(2, meta.ws.length)){
+      const flatImgs = [];
+      const flatCredits = [];
+      pool.forEach(item=>{
+        (item.p.imgs||[]).forEach((src,i)=>{
+          flatImgs.push(src);
+          flatCredits.push((item.p.credits&&item.p.credits[i])||'');
+        });
+      });
+      let i = 0;
+      work.ws = meta.ws.map(spec=>{
+        const nImg = Number(spec.n)||0;
+        const slice = flatImgs.slice(i, i+nImg);
+        const cred = flatCredits.slice(i, i+nImg);
+        i += nImg;
+        return pack(spec, slice, cred);
+      });
+    }
+  }else{
+    const imgs = work.imgs || [];
+    const credits = work.credits || [];
+    let i = 0;
+    work.ws = meta.ws.map(spec=>{
+      const nImg = Number(spec.n)||0;
+      const slice = imgs.slice(i, i+nImg);
+      const cred = credits.slice(i, i+nImg);
+      i += nImg;
+      return pack(spec, slice, cred);
+    });
+  }
+
+  const total = work.ws.reduce((n,x)=>n+(x.imgs||[]).length, 0);
+  const preferred = Array.isArray(meta.lay) ? meta.lay.filter(i=>i>0 && i<total) : [];
+  work.lay = preferred.length ? preferred : (layFromWs(work.ws) || null);
+  if(!work.lay || !work.lay.length) delete work.lay;
+  return work;
+}
+
+async function loadSeriesMeta(){
+  try{
+    const res = await fetch(SERIES_URL,{cache:'no-store'});
+    if(!res.ok) throw new Error('series.json HTTP '+res.status);
+    SERIES_META = await res.json();
+  }catch(err){
+    console.warn('series.json non disponibile', err);
+    SERIES_META = null;
+  }
 }
 
 function paintLists(){
@@ -370,6 +511,7 @@ function showLoadError(err){
 async function boot(){
   try{
     let works;
+    const seriesReady = loadSeriesMeta();
     try{
       works = await loadWorksFromAppsScript();
     }catch(appsErr){
@@ -381,7 +523,8 @@ async function boot(){
         works = await loadWorksFallback();
       }
     }
-    P = works.map(normalizeWork);
+    await seriesReady;
+    P = works.map(normalizeWork).map(enrichWorkSeries);
     paintLists();
     initApp();
     finishPreloader();
