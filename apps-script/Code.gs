@@ -15,22 +15,87 @@ var SHEET_NAME = 'pito_opere';
 var DRIVE_ROOT_ID = '1xvhCervSyjqi6KsJ0KW77O4sFtjVQsgT'; // cartella immagini
 
 var WEB_EXT = { jpg: 1, jpeg: 1, png: 1, webp: 1, gif: 1 };
+var CACHE_KEY = 'pito_works_json_v2';
+var CACHE_SEC = 300; // 5 minuti
+var CACHE_CHUNK = 90000; // CacheService ~100KB/chiave
 
 function doGet(e) {
   try {
+    var refresh = e && e.parameter && String(e.parameter.refresh || '') === '1';
+    if (!refresh) {
+      var cached = cacheGet_(CACHE_KEY);
+      if (cached) {
+        return ContentService
+          .createTextOutput(cached)
+          .setMimeType(ContentService.MimeType.JSON);
+      }
+    }
+
     var works = buildWorks_();
+    var payload = JSON.stringify({
+      ok: true,
+      works: works,
+      generatedAt: new Date().toISOString(),
+      source: 'sheet+drive',
+      cachedForSec: CACHE_SEC
+    });
+    cachePut_(CACHE_KEY, payload, CACHE_SEC);
+
     return ContentService
-      .createTextOutput(JSON.stringify({
-        ok: true,
-        works: works,
-        generatedAt: new Date().toISOString(),
-        source: 'sheet+drive'
-      }))
+      .createTextOutput(payload)
       .setMimeType(ContentService.MimeType.JSON);
   } catch (err) {
     return ContentService
       .createTextOutput(JSON.stringify({ ok: false, error: String(err) }))
       .setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+function cacheGet_(key) {
+  var cache = CacheService.getScriptCache();
+  var meta = cache.get(key + '__n');
+  if (!meta) {
+    return cache.get(key); // single blob
+  }
+  var n = parseInt(meta, 10);
+  if (!n || n < 1) return null;
+  var parts = [];
+  for (var i = 0; i < n; i++) {
+    var part = cache.get(key + '__' + i);
+    if (part == null) return null;
+    parts.push(part);
+  }
+  return parts.join('');
+}
+
+function cachePut_(key, text, sec) {
+  var cache = CacheService.getScriptCache();
+  try {
+    if (text.length <= CACHE_CHUNK) {
+      cache.put(key, text, sec);
+      cache.remove(key + '__n');
+      return;
+    }
+    var n = Math.ceil(text.length / CACHE_CHUNK);
+    cache.put(key + '__n', String(n), sec);
+    for (var i = 0; i < n; i++) {
+      cache.put(key + '__' + i, text.substring(i * CACHE_CHUNK, (i + 1) * CACHE_CHUNK), sec);
+    }
+    cache.remove(key);
+  } catch (err) {
+    // cache piena / troppo grande: ignora
+  }
+}
+
+/** Svuota cache (editor ▶ Run, o ?refresh=1). */
+function clearWorksCache() {
+  var cache = CacheService.getScriptCache();
+  cache.remove(CACHE_KEY);
+  var meta = cache.get(CACHE_KEY + '__n');
+  if (meta) {
+    var n = parseInt(meta, 10) || 0;
+    cache.remove(CACHE_KEY + '__n');
+    for (var i = 0; i < n; i++) cache.remove(CACHE_KEY + '__' + i);
   }
 }
 
@@ -73,7 +138,6 @@ function buildWorks_() {
           return naturalCompare_(a.sortKey, b.sortKey);
         });
         for (var j = 0; j < files.length; j++) {
-          ensureLinkShare_(files[j].file);
           imgs.push(driveImageUrl_(files[j].id));
           credits.push(creditFromName_(files[j].name));
         }
@@ -152,7 +216,6 @@ function buildSeriesFromFolder_(folder) {
     var imgs = [];
     var credits = [];
     for (var j = 0; j < subs[i].files.length; j++) {
-      ensureLinkShare_(subs[i].files[j].file);
       imgs.push(driveImageUrl_(subs[i].files[j].id));
       credits.push(creditFromName_(subs[i].files[j].name));
     }
@@ -184,7 +247,7 @@ function listImagesInFolder_(folder) {
     if (fname.charAt(0) === '.') continue;
     var ext = extension_(fname);
     if (!WEB_EXT[ext]) continue;
-    out.push({ id: file.getId(), name: fname, sortKey: fname, file: file });
+    out.push({ id: file.getId(), name: fname, sortKey: fname });
   }
   return out;
 }
@@ -207,6 +270,67 @@ function layFromWs_(ws) {
     offset += n;
   }
   return lay.length ? lay : null;
+}
+
+/**
+ * Esegui UNA VOLTA dall’editor Apps Script (▶ Run):
+ * aggiunge la colonna `serie` e mette "sì" sulle serie note.
+ */
+function setupSerieColumn() {
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName(SHEET_NAME) || ss.getSheets()[0];
+  var values = sh.getDataRange().getValues();
+  if (!values.length) throw new Error('Foglio vuoto');
+
+  var headers = values[0].map(function (h) {
+    return String(h || '').trim();
+  });
+  var headersLower = headers.map(function (h) {
+    return h.toLowerCase();
+  });
+
+  var serieCol = headersLower.indexOf('serie');
+  if (serieCol < 0) {
+    // Inserisci dopo cartella_drive (o in coda)
+    var after0 = headersLower.indexOf('cartella_drive'); // 0-based
+    var colAfter = after0 >= 0 ? after0 + 1 : Math.max(1, sh.getLastColumn()); // 1-based
+    sh.insertColumnAfter(colAfter);
+    sh.getRange(1, colAfter + 1).setValue('serie');
+
+    values = sh.getDataRange().getValues();
+    headers = values[0].map(function (h) { return String(h || '').trim(); });
+    headersLower = headers.map(function (h) { return h.toLowerCase(); });
+    serieCol = headersLower.indexOf('serie');
+  }
+
+  if (serieCol < 0) throw new Error('Colonna serie non trovata dopo insert');
+
+  var titoloCol = headersLower.indexOf('titolo');
+  if (titoloCol < 0) throw new Error('Colonna titolo mancante');
+
+  var yes = {
+    'in origine era la parola': 1,
+    'hai mai provato a suonare un cactus': 1,
+    'hai mai provato a suonare un cactus?': 1,
+    'scritti critici': 1
+  };
+
+  var updated = 0;
+  for (var r = 1; r < values.length; r++) {
+    var titolo = String(values[r][titoloCol] || '').trim();
+    if (!titolo) continue;
+    var key = norm_(titolo);
+    if (yes[key]) {
+      var cell = sh.getRange(r + 1, serieCol + 1);
+      if (String(cell.getValue() || '').trim() === '') {
+        cell.setValue('sì');
+        updated++;
+      }
+    }
+  }
+
+  Logger.log('Colonna serie ok. Righe aggiornate: ' + updated);
+  return { serieCol: serieCol + 1, updated: updated };
 }
 
 function readSheetRows_() {
@@ -249,8 +373,7 @@ function listImagesRecursive_(folder, prefix) {
     return {
       id: item.id,
       name: item.name,
-      sortKey: prefix ? prefix + '/' + item.name : item.name,
-      file: item.file
+      sortKey: prefix ? prefix + '/' + item.name : item.name
     };
   });
   var subs = folder.getFolders();
@@ -263,17 +386,44 @@ function listImagesRecursive_(folder, prefix) {
   return out;
 }
 
-function ensureLinkShare_(file) {
-  try {
-    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-  } catch (err) {
-    // already shared or restricted by domain policy
+/**
+ * NON chiamare ad ogni richiesta (è lentissimo).
+ * Esegui UNA VOLTA dall’editor se le immagini non si vedono:
+ * condivide la cartella root "immagini" con link.
+ */
+function shareImagesFolderOnce() {
+  var root = DriveApp.getFolderById(DRIVE_ROOT_ID);
+  root.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  shareFolderRecursive_(root, 0);
+  clearWorksCache();
+  Logger.log('Sharing ok su cartella immagini');
+}
+
+function shareFolderRecursive_(folder, depth) {
+  if (depth > 6) return;
+  if (/^backup$/i.test(String(folder.getName()).trim())) return;
+  var files = folder.getFiles();
+  while (files.hasNext()) {
+    var file = files.next();
+    var ext = extension_(file.getName());
+    if (!WEB_EXT[ext]) continue;
+    try {
+      file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    } catch (err) {}
+  }
+  var subs = folder.getFolders();
+  while (subs.hasNext()) {
+    var sub = subs.next();
+    try {
+      sub.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    } catch (err2) {}
+    shareFolderRecursive_(sub, depth + 1);
   }
 }
 
 function driveImageUrl_(fileId) {
-  // Funziona con "chiunque con il link"; adatto a <img src>
-  return 'https://lh3.googleusercontent.com/d/' + fileId + '=w2400';
+  // w1600: abbastanza per gallery/lightbox, più leggero di w2400
+  return 'https://lh3.googleusercontent.com/d/' + fileId + '=w1600';
 }
 
 function creditFromName_(name) {

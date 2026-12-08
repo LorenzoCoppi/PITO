@@ -15,9 +15,17 @@ Collega **foglio Google** + cartella Drive **immagini** al sito su GitHub Pages.
 
 Se aggiorni lo script: **Deploy → Manage deployments → matita → New version**.
 
+### Aggiornamento veloce (codice + colonna `serie`)
+
+1. Apri il progetto su [script.google.com](https://script.google.com)
+2. Incolla il nuovo `Code.gs` → **Salva**
+3. Seleziona la funzione **`setupSerieColumn`** → ▶ **Run** (autorizza se chiesto)
+4. **Deploy → Manage deployments → matita → New version → Deploy**
+
 ## Foglio — colonna `serie`
 
-Aggiungi una colonna **`serie`** (accanto a `cartella_drive`).
+La funzione `setupSerieColumn` crea la colonna e mette `sì` sulle serie note.
+Manuale: colonna **`serie`** (dopo `cartella_drive`).
 
 | Valore | Effetto |
 |--------|---------|
@@ -40,8 +48,17 @@ Segna `serie = sì` almeno per: *In origine era la parola*, *Hai mai provato a s
 4. Extra / HEIC / PDF → sottocartella `Backup/` (ignorata)
 5. Se `serie = sì` e ci sono sottocartelle con foto → ogni sottocartella = un’opera della serie
 
+## Velocità
+
+La Web App **mette in cache** la risposta per 5 minuti.
+- Forza rebuild: apri `…/exec?refresh=1`
+- Oppure esegui `clearWorksCache` dall’editor
+
+**Non** condividere i file a ogni richiesta (era la causa della lentezza).
+Se le immagini non si aprono, esegui **una volta** `shareImagesFolderOnce` dall’editor.
+
 ## Cosa aggiorna il sito
 
-- Modifichi il **foglio** → refresh del sito
-- Aggiungi/togli foto in Drive → refresh del sito
+- Modifichi il **foglio** → entro 5 min, o `?refresh=1`
+- Aggiungi/togli foto in Drive → idem
 - Nuova opera → riga sul foglio + cartella Drive con lo stesso `cartella_drive`
