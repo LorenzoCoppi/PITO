@@ -237,6 +237,11 @@ function mediaItemsFor(media, idx, cartella, titolo){
   return {cartella:key, imgs, credits};
 }
 
+function isSerieFlag(v){
+  const s = String(v??'').trim().toLowerCase().replace(/ì/g,'i');
+  return s==='1'||s==='true'||s==='si'||s==='yes'||s==='y'||s==='x'||s==='ok'||s==='serie';
+}
+
 function rowToWork(row, media, idx){
   const titolo = String(row.titolo||'').trim();
   if(!titolo) return null;
@@ -249,6 +254,7 @@ function rowToWork(row, media, idx){
   let desc = String(row.descrizione||'').trim();
   if(/^testo in arrivo\.?$/i.test(desc)) desc = '';
   const tecnica = String(row.tecnica||'').trim();
+  const serie = isSerieFlag(row.serie||row.series);
   return {
     ordine,
     t: titolo,
@@ -259,6 +265,7 @@ function rowToWork(row, media, idx){
     te: [tecnica, tecnica],
     d: String(row.dimensioni||'').trim(),
     cartella: folder,
+    serie,
     imgs,
     credits,
     ar: imgs.map(()=>1.5)
@@ -360,9 +367,12 @@ function layFromWs(ws){
 function normalizeWork(w){
   const out = normalizePiece(w);
   if(w.ser) out.ser = w.ser;
+  if(w.serie || w.serie === true) out.serie = true;
+  else if(isSerieFlag(w.serie)) out.serie = true;
   if(Array.isArray(w.ws) && w.ws.length){
     out.ws = w.ws.map(normalizePiece);
     out.lay = Array.isArray(w.lay) && w.lay.length ? w.lay : layFromWs(out.ws);
+    if(!out.serie) out.serie = true;
   }else if(Array.isArray(w.lay) && w.lay.length){
     out.lay = w.lay;
   }
@@ -395,11 +405,16 @@ function scoreSeriesMatch(spec, piece){
 
 function enrichWorkSeries(work){
   const meta = seriesMetaFor(work.t);
-  if(!meta || !Array.isArray(meta.ws) || !meta.ws.length){
-    if(work.ws && !work.lay) work.lay = layFromWs(work.ws);
+  if(work.serie === false){
+    delete work.ws;
+    delete work.lay;
     return work;
   }
+  // serie=sì dal foglio, oppure già ha ws, oppure meta nota (compat)
+  const flagged = !!work.serie || !!(work.ws && work.ws.length) || !!meta;
+  if(!flagged) return work;
 
+  // Solo meta / ws già presenti: arricchisci. Se foglio dice serie ma senza meta né ws, 1 foto = 1 opera.
   const pack = (spec, imgs, credits, cur={})=>{
     const te = (cur.te && (cur.te[0]||cur.te[1])) ? cur.te : spec.te;
     const piece = normalizePiece({
@@ -418,59 +433,76 @@ function enrichWorkSeries(work){
     return piece;
   };
 
-  if(Array.isArray(work.ws) && work.ws.length){
-    const pool = work.ws.map((p,i)=>({p, i, used:false}));
-    work.ws = meta.ws.map(spec=>{
-      let best = null, bestScore = 0;
-      pool.forEach(item=>{
-        if(item.used) return;
-        const score = scoreSeriesMatch(spec, item.p);
-        if(score > bestScore){ bestScore = score; best = item; }
-      });
-      if(best && bestScore > 0){
-        best.used = true;
-        const imgs = best.p.imgs || [];
-        const credits = best.p.credits || imgs.map(()=>'');
-        return pack(spec, imgs, credits, best.p);
-      }
-      return pack(spec, [], []);
-    });
-    // se il matching fallisce quasi tutto, riparti per indici / conteggi
-    const filled = work.ws.filter(w=> (w.imgs||[]).length).length;
-    if(filled < Math.min(2, meta.ws.length)){
-      const flatImgs = [];
-      const flatCredits = [];
-      pool.forEach(item=>{
-        (item.p.imgs||[]).forEach((src,i)=>{
-          flatImgs.push(src);
-          flatCredits.push((item.p.credits&&item.p.credits[i])||'');
+  if(meta && Array.isArray(meta.ws) && meta.ws.length){
+    if(Array.isArray(work.ws) && work.ws.length){
+      const pool = work.ws.map((p,i)=>({p, i, used:false}));
+      work.ws = meta.ws.map(spec=>{
+        let best = null, bestScore = 0;
+        pool.forEach(item=>{
+          if(item.used) return;
+          const score = scoreSeriesMatch(spec, item.p);
+          if(score > bestScore){ bestScore = score; best = item; }
         });
+        if(best && bestScore > 0){
+          best.used = true;
+          const imgs = best.p.imgs || [];
+          const credits = best.p.credits || imgs.map(()=>'');
+          return pack(spec, imgs, credits, best.p);
+        }
+        return pack(spec, [], []);
       });
+      const filled = work.ws.filter(w=> (w.imgs||[]).length).length;
+      if(filled < Math.min(2, meta.ws.length)){
+        const flatImgs = [];
+        const flatCredits = [];
+        pool.forEach(item=>{
+          (item.p.imgs||[]).forEach((src,i)=>{
+            flatImgs.push(src);
+            flatCredits.push((item.p.credits&&item.p.credits[i])||'');
+          });
+        });
+        let i = 0;
+        work.ws = meta.ws.map(spec=>{
+          const nImg = Number(spec.n)||0;
+          const slice = flatImgs.slice(i, i+nImg);
+          const cred = flatCredits.slice(i, i+nImg);
+          i += nImg;
+          return pack(spec, slice, cred);
+        });
+      }
+    }else{
+      const imgs = work.imgs || [];
+      const credits = work.credits || [];
       let i = 0;
       work.ws = meta.ws.map(spec=>{
         const nImg = Number(spec.n)||0;
-        const slice = flatImgs.slice(i, i+nImg);
-        const cred = flatCredits.slice(i, i+nImg);
+        const slice = imgs.slice(i, i+nImg);
+        const cred = credits.slice(i, i+nImg);
         i += nImg;
         return pack(spec, slice, cred);
       });
     }
-  }else{
-    const imgs = work.imgs || [];
-    const credits = work.credits || [];
-    let i = 0;
-    work.ws = meta.ws.map(spec=>{
-      const nImg = Number(spec.n)||0;
-      const slice = imgs.slice(i, i+nImg);
-      const cred = credits.slice(i, i+nImg);
-      i += nImg;
-      return pack(spec, slice, cred);
-    });
+    const total = work.ws.reduce((n,x)=>n+(x.imgs||[]).length, 0);
+    const preferred = Array.isArray(meta.lay) ? meta.lay.filter(i=>i>0 && i<total) : [];
+    work.lay = preferred.length ? preferred : (layFromWs(work.ws) || null);
+  }else if(work.ws && work.ws.length){
+    if(!work.lay) work.lay = layFromWs(work.ws);
+  }else if(work.serie && (work.imgs||[]).length >= 2){
+    work.ws = work.imgs.map((src,i)=>normalizePiece({
+      t: work.t,
+      y: work.y,
+      te: work.te,
+      d: work.d,
+      it: work.it,
+      en: work.en,
+      imgs: [src],
+      credits: [(work.credits&&work.credits[i])||''],
+      ar: [1.5]
+    }));
+    work.lay = layFromWs(work.ws);
   }
 
-  const total = work.ws.reduce((n,x)=>n+(x.imgs||[]).length, 0);
-  const preferred = Array.isArray(meta.lay) ? meta.lay.filter(i=>i>0 && i<total) : [];
-  work.lay = preferred.length ? preferred : (layFromWs(work.ws) || null);
+  if(work.ws && work.ws.length) work.serie = true;
   if(!work.lay || !work.lay.length) delete work.lay;
   return work;
 }

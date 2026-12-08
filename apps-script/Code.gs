@@ -50,24 +50,43 @@ function buildWorks_() {
     var folder = folders[norm_(cartella)] || folders[norm_(titolo)] || null;
     var imgs = [];
     var credits = [];
+    var ws = null;
+    var serieFlag = parseSerieFlag_(r); // true | false | null (vuoto)
 
     if (folder) {
-      var files = listImagesRecursive_(folder, '');
-      files.sort(function (a, b) {
-        return naturalCompare_(a.sortKey, b.sortKey);
-      });
-      for (var j = 0; j < files.length; j++) {
-        ensureLinkShare_(files[j].file);
-        imgs.push(driveImageUrl_(files[j].id));
-        credits.push(creditFromName_(files[j].name));
+      // serie=sì → usa sottocartelle; serie vuoto → auto se >=2 sottocartelle; serie=no → mai
+      if (serieFlag !== false) {
+        var series = buildSeriesFromFolder_(folder);
+        if (series && series.length >= 2 && (serieFlag === true || serieFlag === null)) {
+          ws = series;
+          for (var s = 0; s < ws.length; s++) {
+            imgs = imgs.concat(ws[s].imgs);
+            credits = credits.concat(ws[s].credits);
+          }
+        }
+      }
+      if (!ws) {
+        var files = (serieFlag === true)
+          ? listImagesInFolder_(folder)
+          : listImagesRecursive_(folder, '');
+        files.sort(function (a, b) {
+          return naturalCompare_(a.sortKey, b.sortKey);
+        });
+        for (var j = 0; j < files.length; j++) {
+          ensureLinkShare_(files[j].file);
+          imgs.push(driveImageUrl_(files[j].id));
+          credits.push(creditFromName_(files[j].name));
+        }
       }
     }
+
+    var serie = serieFlag === true || !!ws;
 
     var desc = String(r.descrizione || '').trim();
     if (/^testo in arrivo\.?$/i.test(desc)) desc = '';
     var tecnica = String(r.tecnica || '').trim();
 
-    works.push({
+    var work = {
       ordine: ordine,
       t: titolo,
       sub: String(r.sottotitolo || '').trim(),
@@ -77,14 +96,117 @@ function buildWorks_() {
       te: [tecnica, tecnica],
       d: String(r.dimensioni || '').trim(),
       cartella: folder ? folder.getName() : cartella,
+      serie: serie,
+      imgs: imgs,
+      credits: credits,
+      ar: imgs.map(function () { return 1.5; })
+    };
+    if (ws) {
+      work.ws = ws;
+      work.lay = layFromWs_(ws);
+    }
+    works.push(work);
+  }
+
+  works.sort(function (a, b) { return a.ordine - b.ordine; });
+  return works;
+}
+
+/**
+ * Colonna foglio `serie`:
+ *  sì/si/yes/1/x → true
+ *  no/0/false → false
+ *  vuoto → null (auto: serie se ci sono sottocartelle)
+ */
+function parseSerieFlag_(r) {
+  var raw = String((r && (r.serie || r.series)) || '').trim();
+  if (!raw) return null;
+  var v = raw.toLowerCase().replace(/ì/g, 'i');
+  if (v === '0' || v === 'false' || v === 'no' || v === 'n') return false;
+  if (v === '1' || v === 'true' || v === 'si' || v === 'yes' || v === 'y' || v === 'x' || v === 'ok' || v === 'serie') return true;
+  return null;
+}
+
+/** Serie: una sottocartella (non Backup) con immagini = un'opera della serie. */
+function buildSeriesFromFolder_(folder) {
+  var subs = [];
+  var it = folder.getFolders();
+  while (it.hasNext()) {
+    var sub = it.next();
+    if (/^backup$/i.test(String(sub.getName()).trim())) continue;
+    var files = listImagesInFolder_(sub);
+    if (!files.length) continue;
+    files.sort(function (a, b) {
+      return naturalCompare_(a.sortKey, b.sortKey);
+    });
+    subs.push({ folder: sub, files: files });
+  }
+  if (subs.length < 2) return null;
+
+  subs.sort(function (a, b) {
+    return naturalCompare_(a.folder.getName(), b.folder.getName());
+  });
+
+  var ws = [];
+  for (var i = 0; i < subs.length; i++) {
+    var imgs = [];
+    var credits = [];
+    for (var j = 0; j < subs[i].files.length; j++) {
+      ensureLinkShare_(subs[i].files[j].file);
+      imgs.push(driveImageUrl_(subs[i].files[j].id));
+      credits.push(creditFromName_(subs[i].files[j].name));
+    }
+    var folderName = subs[i].folder.getName();
+    ws.push({
+      t: titleFromSubfolder_(folderName),
+      folder: folderName,
+      y: '',
+      te: ['', ''],
+      d: '',
+      it: '',
+      en: '',
       imgs: imgs,
       credits: credits,
       ar: imgs.map(function () { return 1.5; })
     });
   }
+  return ws;
+}
 
-  works.sort(function (a, b) { return a.ordine - b.ordine; });
-  return works;
+/** Solo file immagine nella cartella (non ricorsivo). */
+function listImagesInFolder_(folder) {
+  var out = [];
+  if (/^backup$/i.test(String(folder.getName()).trim())) return out;
+  var files = folder.getFiles();
+  while (files.hasNext()) {
+    var file = files.next();
+    var fname = file.getName();
+    if (fname.charAt(0) === '.') continue;
+    var ext = extension_(fname);
+    if (!WEB_EXT[ext]) continue;
+    out.push({ id: file.getId(), name: fname, sortKey: fname, file: file });
+  }
+  return out;
+}
+
+function titleFromSubfolder_(name) {
+  var s = String(name || '').trim();
+  var m = s.match(/\)\s*(.+)$/);
+  if (m && m[1].trim()) return m[1].trim();
+  return s;
+}
+
+/** Indici (in imgs flatten) delle prime foto delle opere successive, max 2 layer. */
+function layFromWs_(ws) {
+  if (!ws || ws.length < 2) return null;
+  var lay = [];
+  var offset = 0;
+  for (var i = 0; i < ws.length && lay.length < 2; i++) {
+    var n = (ws[i].imgs && ws[i].imgs.length) || 0;
+    if (i > 0 && n > 0) lay.push(offset);
+    offset += n;
+  }
+  return lay.length ? lay : null;
 }
 
 function readSheetRows_() {
@@ -122,20 +244,15 @@ function indexDriveFolders_() {
 }
 
 function listImagesRecursive_(folder, prefix) {
-  var out = [];
-  if (/^backup$/i.test(String(folder.getName()).trim())) return out;
-
-  var files = folder.getFiles();
-  while (files.hasNext()) {
-    var file = files.next();
-    var fname = file.getName();
-    if (fname.charAt(0) === '.') continue;
-    var ext = extension_(fname);
-    if (!WEB_EXT[ext]) continue;
-    var sortKey = prefix ? prefix + '/' + fname : fname;
-    out.push({ id: file.getId(), name: fname, sortKey: sortKey, file: file });
-  }
-
+  // Mantenuta per compatibilità / debug; buildWorks_ usa listImagesInFolder_ + serie.
+  var out = listImagesInFolder_(folder).map(function (item) {
+    return {
+      id: item.id,
+      name: item.name,
+      sortKey: prefix ? prefix + '/' + item.name : item.name,
+      file: item.file
+    };
+  });
   var subs = folder.getFolders();
   while (subs.hasNext()) {
     var sub = subs.next();

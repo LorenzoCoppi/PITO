@@ -15,13 +15,30 @@ Collega **foglio Google** + cartella Drive **immagini** al sito su GitHub Pages.
 
 Se aggiorni lo script: **Deploy → Manage deployments → matita → New version**.
 
+## Foglio — colonna `serie`
+
+Aggiungi una colonna **`serie`** (accanto a `cartella_drive`).
+
+| Valore | Effetto |
+|--------|---------|
+| `sì` / `si` / `yes` / `1` / `x` | Forza **serie** |
+| `no` / `0` | Progetto normale (anche con sottocartelle) |
+| vuoto | Auto: serie se la cartella Drive ha ≥2 sottocartelle con foto |
+
+Per le serie:
+- in Drive: una **sottocartella per ogni opera** della serie (con le foto)
+- titolo opera = testo dopo `)` nel nome cartella, es. `(bronzo) Vuoi fare poesia?` → `Vuoi fare poesia?`
+- in gallery compare l’anteprima stacked; in pagina si scorre orizzontalmente tra le opere
+
+Segna `serie = sì` almeno per: *In origine era la parola*, *Hai mai provato a suonare un cactus?*, *Scritti critici*.
+
 ## Regole Drive (cartella immagini)
 
-1. Una sottocartella per opera = nome esatto di `cartella_drive` nel foglio
+1. Una cartella per opera = nome esatto di `cartella_drive` nel foglio
 2. Foto live: `.jpg` / `.jpeg` / `.png` / `.webp`
 3. Ordine = nome file (naturale: `1.…`, `2.…`)
 4. Extra / HEIC / PDF → sottocartella `Backup/` (ignorata)
-5. Sottocartelle (es. serie) = tutte le immagini vengono raccolte in ordine
+5. Se `serie = sì` e ci sono sottocartelle con foto → ogni sottocartella = un’opera della serie
 
 ## Cosa aggiorna il sito
 
