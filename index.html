@@ -191,8 +191,14 @@ Coppi is interested in the margins of language: the smudge, the error, what rema
 const $=s=>document.querySelector(s),$$=s=>document.querySelectorAll(s);
 const K=5,AR=['4/5','3/2','1/1','5/4','2/3'];
 
-/* Dati statici (GitHub) o API locale: window.PITO_DATA_URL per override */
-const DATA_URL = window.PITO_DATA_URL || 'data/works.json';
+/* Foglio Google (live) + media.json; fallback works.json. Override: window.PITO_DATA_URL */
+const SHEET_ID = '1anDpqTO2UTa74BHvwwvTNntYRfvMWSJHxs9yFl3q7kc';
+const SHEET_URLS = [
+  `https://opensheet.elk.sh/${SHEET_ID}/pito_opere`,
+  `https://opensheet.elk.sh/${SHEET_ID}/1`
+];
+const MEDIA_URL = 'data/media.json';
+const FALLBACK_URL = window.PITO_DATA_URL || 'data/works.json';
 
 let P = [];
 const SER={it:'In origine era la parola',en:'In origine era la parola'};
@@ -200,6 +206,98 @@ const n=p=>p.imgs.length||1,pad=i=>String(i+1).padStart(2,'0');
 const B=(a,b)=>`data-it="${a}" data-en="${b}">${a}`;
 const im=(p,i,k)=>p.imgs[k]?`<img src="${p.imgs[k]}" alt="${p.t} ${k+1}" loading="lazy" draggable="false">`:`<div class="ph m">—</div>`;
 let L='it',cp=0,ck=0;
+
+function normKey(s){
+  return String(s||'').toLowerCase().trim()
+    .replace(/[’‘]/g,"'")
+    .replace(/\?/g,'')
+    .replace(/\s+/g,' ');
+}
+
+function mediaIndex(media){
+  const idx = {};
+  Object.keys(media||{}).forEach(key=>{
+    idx[normKey(key)] = key;
+  });
+  return idx;
+}
+
+function mediaItemsFor(media, idx, cartella, titolo){
+  const key = idx[normKey(cartella)] || idx[normKey(titolo)] || cartella;
+  const items = Array.isArray(media[key]) ? media[key].slice() : [];
+  items.sort((a,b)=>(Number(a.order)||0)-(Number(b.order)||0));
+  const active = items.filter(it=>it && !it.archived && it.file);
+  const imgs = active.map(it=>`media/${key}/${it.file}`);
+  const credits = active.map(it=>String(it.credit||'').trim());
+  return {cartella:key, imgs, credits};
+}
+
+function rowToWork(row, media, idx){
+  const titolo = String(row.titolo||'').trim();
+  if(!titolo) return null;
+  let ordine;
+  try{ ordine = parseFloat(String(row.ordine||'').trim()); }
+  catch(_){ return null; }
+  if(!Number.isFinite(ordine)) return null;
+  const cartella = String(row.cartella_drive||titolo).trim();
+  const {cartella:folder, imgs, credits} = mediaItemsFor(media, idx, cartella, titolo);
+  let desc = String(row.descrizione||'').trim();
+  if(/^testo in arrivo\.?$/i.test(desc)) desc = '';
+  const tecnica = String(row.tecnica||'').trim();
+  return {
+    ordine,
+    t: titolo,
+    sub: String(row.sottotitolo||'').trim(),
+    it: desc,
+    en: desc,
+    y: String(row.anno||'').trim(),
+    te: [tecnica, tecnica],
+    d: String(row.dimensioni||'').trim(),
+    cartella: folder,
+    imgs,
+    credits,
+    ar: imgs.map(()=>1.5)
+  };
+}
+
+async function fetchSheetRows(){
+  let lastErr;
+  for(const url of SHEET_URLS){
+    try{
+      const res = await fetch(url,{cache:'no-store'});
+      if(!res.ok) throw new Error('HTTP '+res.status);
+      const data = await res.json();
+      if(Array.isArray(data)) return data;
+      throw new Error('Sheet non array');
+    }catch(err){ lastErr = err; }
+  }
+  throw lastErr || new Error('Sheet non disponibile');
+}
+
+async function loadWorksFromSheet(){
+  const [rows, media] = await Promise.all([
+    fetchSheetRows(),
+    fetch(MEDIA_URL,{cache:'no-store'}).then(async res=>{
+      if(!res.ok) throw new Error('media.json HTTP '+res.status);
+      return res.json();
+    })
+  ]);
+  const idx = mediaIndex(media);
+  const works = rows.map(r=>rowToWork(r, media, idx)).filter(Boolean);
+  works.sort((a,b)=>a.ordine-b.ordine);
+  if(!works.length) throw new Error('Nessuna opera dal foglio');
+  return works;
+}
+
+async function loadWorksFallback(){
+  const res = await fetch(FALLBACK_URL,{cache:'no-store'});
+  if(!res.ok) throw new Error('HTTP '+res.status);
+  const data = await res.json();
+  if(data.ok === false) throw new Error(data.error || 'API error');
+  const works = data.works || data;
+  if(!Array.isArray(works) || !works.length) throw new Error('Nessuna opera');
+  return works;
+}
 
 function normalizeWork(w){
   const te = Array.isArray(w.te) ? w.te : [w.te||'', w.te||''];
@@ -257,12 +355,13 @@ function showLoadError(err){
 
 async function boot(){
   try{
-    const res = await fetch(DATA_URL,{cache:'no-store'});
-    if(!res.ok) throw new Error('HTTP '+res.status);
-    const data = await res.json();
-    if(data.ok === false) throw new Error(data.error || 'API error');
-    const works = data.works || data;
-    if(!Array.isArray(works) || !works.length) throw new Error('Nessuna opera');
+    let works;
+    try{
+      works = await loadWorksFromSheet();
+    }catch(sheetErr){
+      console.warn('Foglio non disponibile, uso fallback', sheetErr);
+      works = await loadWorksFallback();
+    }
     P = works.map(normalizeWork);
     paintLists();
     initApp();
