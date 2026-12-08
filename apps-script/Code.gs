@@ -16,7 +16,7 @@ var DRIVE_ROOT_ID = '1xvhCervSyjqi6KsJ0KW77O4sFtjVQsgT'; // cartella immagini
 
 var WEB_EXT = { jpg: 1, jpeg: 1, png: 1, webp: 1, gif: 1 };
 var CACHE_KEY = 'pito_works_json_v2';
-var CACHE_SEC = 300; // 5 minuti
+var CACHE_SEC = 21600; // 6 ore — rebuild con ?refresh=1
 var CACHE_CHUNK = 90000; // CacheService ~100KB/chiave
 
 function doGet(e) {

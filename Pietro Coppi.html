@@ -191,7 +191,7 @@ Coppi is interested in the margins of language: the smudge, the error, what rema
 const $=s=>document.querySelector(s),$$=s=>document.querySelectorAll(s);
 const K=5,AR=['4/5','3/2','1/1','5/4','2/3'];
 
-/* Apps Script (foglio+Drive) → fallback OpenSheet+media.json → works.json */
+/* Boot veloce: OpenSheet+media.json → works.json; Apps Script in background */
 /* Dopo il deploy, incolla l'URL …/exec qui (o window.PITO_DATA_URL) */
 const APPS_SCRIPT_URL = window.PITO_DATA_URL || 'https://script.google.com/macros/s/AKfycbxzhNH_TW3NZ4W90wvFHFCPXUxeMOFktZZGWpABerwlxiwdl9DpLkomyJxA1-dnYE_A9w/exec';
 const SHEET_ID = '1anDpqTO2UTa74BHvwwvTNntYRfvMWSJHxs9yFl3q7kc';
@@ -208,9 +208,10 @@ const SER={it:'In origine era la parola',en:'In origine era la parola'};
 const n=p=>p.imgs.length||1,pad=i=>String(i+1).padStart(2,'0');
 const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
 const B=(a,b)=>`data-it="${esc(a)}" data-en="${esc(b)}">${a}`;
-const im=(p,i,k)=>p.imgs[k]?`<img src="${esc(p.imgs[k])}" alt="${esc(p.t)} ${k+1}" loading="lazy" draggable="false">`:`<div class="ph m">—</div>`;
+const im=(p,i,k,lazy=true)=>p.imgs[k]?`<img src="${esc(p.imgs[k])}" alt="${esc(p.t)} ${k+1}"${lazy?' loading="lazy"':''} draggable="false">`:`<div class="ph m">—</div>`;
 let L='it',cp=0,ck=0;
 let SERIES_META = null;
+let refreshUI = null;
 
 function normKey(s){
   return String(s||'').toLowerCase().trim()
@@ -301,15 +302,47 @@ async function loadWorksFromSheet(){
   return works;
 }
 
-async function loadWorksFromAppsScript(){
+async function loadWorksFromAppsScript(timeoutMs=4000){
   if(!APPS_SCRIPT_URL) throw new Error('APPS_SCRIPT_URL non impostato');
-  const res = await fetch(APPS_SCRIPT_URL,{cache:'no-store'});
-  if(!res.ok) throw new Error('Apps Script HTTP '+res.status);
-  const data = await res.json();
-  if(data.ok === false) throw new Error(data.error || 'Apps Script error');
-  const works = data.works || data;
-  if(!Array.isArray(works) || !works.length) throw new Error('Nessuna opera da Apps Script');
-  return works;
+  const ctrl = new AbortController();
+  const timer = setTimeout(()=>ctrl.abort(), timeoutMs);
+  try{
+    const res = await fetch(APPS_SCRIPT_URL,{cache:'no-store',signal:ctrl.signal});
+    if(!res.ok) throw new Error('Apps Script HTTP '+res.status);
+    const data = await res.json();
+    if(data.ok === false) throw new Error(data.error || 'Apps Script error');
+    const works = data.works || data;
+    if(!Array.isArray(works) || !works.length) throw new Error('Nessuna opera da Apps Script');
+    return works;
+  }finally{
+    clearTimeout(timer);
+  }
+}
+
+async function loadWorksFast(){
+  try{
+    return await loadWorksFromSheet();
+  }catch(sheetErr){
+    console.warn('Foglio non disponibile, uso works.json', sheetErr);
+    return await loadWorksFallback();
+  }
+}
+
+function commitWorks(works){
+  P = works.map(normalizeWork).map(enrichWorkSeries);
+  if(refreshUI) refreshUI();
+  else paintLists();
+}
+
+function refreshAppsScriptInBackground(){
+  if(!APPS_SCRIPT_URL) return;
+  loadWorksFromAppsScript(4000).then(works=>{
+    if(!works || !works.length) return;
+    console.info('Apps Script: aggiornamento in background');
+    commitWorks(works);
+  }).catch(err=>{
+    console.warn('Apps Script background saltato', err);
+  });
 }
 
 async function loadWorksFallback(){
@@ -522,8 +555,8 @@ function paintLists(){
   P.forEach(p=>{if(p.ws){p.imgs=p.ws.flatMap(w=>w.imgs);p.ar=p.ws.flatMap(w=>w.ar);p.credits=p.ws.flatMap(w=>w.credits||[])}});
   $('#mn').innerHTML=P.map((p,i)=>`<button data-i="${i}" data-h><span class="a">${p.t}</span><span class="b">${p.t}</span></button>`).join('');
   $('#gl').innerHTML=P.map((p,i)=>`<section class="pj" id="p${i}" data-i="${i}">`+
-   `<figure class="f ${i%2?'l':'r'}${(p.ar[0]||0)>1.3?' w':''}${p.lay?' stk':''}" data-o="${i}" data-h style="aspect-ratio:${p.ar[0]||1}">${(p.lay||[]).map((x,j)=>`<div class="lay" style="--k:${j+1}">${p.imgs[x]?`<img src="${esc(p.imgs[x])}" alt="">`:'<div class="ph"></div>'}</div>`).reverse().join('')}${im(p,i,0)}<figcaption class="m">(${i+1})${p.lay?' → '+p.ws.length:''}</figcaption></figure>`+`</section>`).join('');
-  $('#ls').innerHTML=P.map((p,i)=>`${p.ser&&!(P[i-1]&&P[i-1].ser)?`<div class="sh m" ${B('Serie — '+SER.it,'Series — '+SER.en)}</div>`:''}<div class="row${p.ser?' sr':''}" id="r${i}" data-i="${i}" data-o="${i}" data-h><span class="m">${pad(i)}</span><div><h3>${p.t.split('\n')[0]}</h3><span class="m" ${B(p.te[0],p.te[1])}</span></div><span class="m">${p.y||''}</span><div class="th">${Array.from({length:Math.min(n(p),8)},(_,k)=>`<i>${p.imgs[k]?`<img src="${esc(p.imgs[k])}" alt="">`:''}</i>`).join('')}</div></div>`).join('');
+   `<figure class="f ${i%2?'l':'r'}${(p.ar[0]||0)>1.3?' w':''}${p.lay?' stk':''}" data-o="${i}" data-h style="aspect-ratio:${p.ar[0]||1}">${(p.lay||[]).map((x,j)=>`<div class="lay" style="--k:${j+1}">${p.imgs[x]?`<img src="${esc(p.imgs[x])}" alt="" loading="lazy">`:'<div class="ph"></div>'}</div>`).reverse().join('')}${im(p,i,0,i>=3)}<figcaption class="m">(${i+1})${p.lay?' → '+p.ws.length:''}</figcaption></figure>`+`</section>`).join('');
+  $('#ls').innerHTML=P.map((p,i)=>`${p.ser&&!(P[i-1]&&P[i-1].ser)?`<div class="sh m" ${B('Serie — '+SER.it,'Series — '+SER.en)}</div>`:''}<div class="row${p.ser?' sr':''}" id="r${i}" data-i="${i}" data-o="${i}" data-h><span class="m">${pad(i)}</span><div><h3>${p.t.split('\n')[0]}</h3><span class="m" ${B(p.te[0],p.te[1])}</span></div><span class="m">${p.y||''}</span><div class="th">${Array.from({length:Math.min(n(p),3)},(_,k)=>`<i>${p.imgs[k]?`<img src="${esc(p.imgs[k])}" alt="" loading="lazy">`:''}</i>`).join('')}</div></div>`).join('');
 }
 
 function finishPreloader(){
@@ -542,24 +575,14 @@ function showLoadError(err){
 
 async function boot(){
   try{
-    let works;
     const seriesReady = loadSeriesMeta();
-    try{
-      works = await loadWorksFromAppsScript();
-    }catch(appsErr){
-      console.warn('Apps Script non disponibile, provo foglio+media', appsErr);
-      try{
-        works = await loadWorksFromSheet();
-      }catch(sheetErr){
-        console.warn('Foglio non disponibile, uso works.json', sheetErr);
-        works = await loadWorksFallback();
-      }
-    }
+    const works = await loadWorksFast();
     await seriesReady;
     P = works.map(normalizeWork).map(enrichWorkSeries);
     paintLists();
     initApp();
     finishPreloader();
+    refreshAppsScriptInBackground();
   }catch(err){
     showLoadError(err);
   }
@@ -651,6 +674,14 @@ function route(){const m=/^#progetto-(\d+)(?:-opera-(\d+))?$/.exec(location.hash
  if(P[i]){if(!on)hy=scrollY;SW=null;GO=null;document.body.classList.add('pp');scrollTo({top:0,behavior:'instant'});(wi>=0&&P[i].ws&&P[i].ws[wi]?renderWk:P[i].ws?renderSer:renderPj)(i,wi)}
  else if(on){SW=null;GO=null;document.body.classList.remove('pp');scrollTo({top:hy,behavior:'instant'})}}
 addEventListener('hashchange',route);route();
+
+refreshUI = ()=>{
+  paintLists();
+  setLang(L);
+  cur = -1;
+  near();
+  route();
+};
 
 /* custom cursor (desktop only) */
 if(matchMedia('(hover:hover) and (pointer:fine)').matches){

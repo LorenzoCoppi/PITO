@@ -50,7 +50,10 @@ Segna `serie = sì` almeno per: *In origine era la parola*, *Hai mai provato a s
 
 ## Velocità
 
-La Web App **mette in cache** la risposta per 5 minuti.
+Il sito carica prima **OpenSheet + media.json** (GitHub Pages, veloce).
+Apps Script gira in background e non blocca il preloader.
+
+La Web App mette in cache la risposta per **6 ore**.
 - Forza rebuild: apri `…/exec?refresh=1`
 - Oppure esegui `clearWorksCache` dall’editor
 
@@ -59,6 +62,7 @@ Se le immagini non si aprono, esegui **una volta** `shareImagesFolderOnce` dall�
 
 ## Cosa aggiorna il sito
 
-- Modifichi il **foglio** → entro 5 min, o `?refresh=1`
-- Aggiungi/togli foto in Drive → idem
-- Nuova opera → riga sul foglio + cartella Drive con lo stesso `cartella_drive`
+- Modifichi il **foglio** → il sito lo legge via OpenSheet al refresh pagina
+- Foto su GitHub `media/` + `data/media.json` → push
+- Apps Script / Drive → `?refresh=1` (cache 6h), poi il background update può applicarlo
+- Nuova opera → riga sul foglio + cartella Drive / media con lo stesso `cartella_drive`
