@@ -51,3 +51,4 @@ pito_opere.csv
 __pycache__/
 *.pyc
 .venv/
+.tools/
