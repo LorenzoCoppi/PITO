@@ -53,5 +53,3 @@ __pycache__/
 .venv/
 .tools/
 
-# restore when DNS is ready
-/CNAME
