@@ -1,0 +1,53 @@
+# OS / editor
+.DS_Store
+**/.DS_Store
+.vscode/
+.idea/
+
+# Secrets & local tools
+data/admin.json
+data/drive.json
+.rclone-config/
+rclone
+**/credentials.json
+**/token.json
+
+# Heavy backup (old monolith with base64)
+Pietro Coppi.embedded.html
+
+# Original artwork folders at repo root (local archive only).
+# Live site images under media/ ARE committed.
+/Monumento/
+/Omaggio/
+/VIALE/
+/about/DSC08853.JPG
+/about/_B0A3622_Original.jpg
+/about/pito per mostra .JPG
+/buongiorno amore mio /
+/come fa l'orizzonte ad essere sempre in bolla/
+/conmendolmenmemorazione/
+/cortocircuito/
+/daisies (senso di colpa)/
+/grilli parlanti/
+/hai mai provato a suonare un cactus/
+/i due volti di narciso/
+/in origine era la parola /
+/lavaggio delicato /
+/pharmakon/
+/quando mi manca l'aria/
+/scritti critici/
+/viale molise/
+/voler baciare la sposa/
+
+# Extra images kept locally, not deployed
+media/**/backup/
+
+# Staging / exports
+_drive_upload_staging/
+pito_opere.csv
+*.pdf
+
+# Python
+__pycache__/
+*.pyc
+.venv/
