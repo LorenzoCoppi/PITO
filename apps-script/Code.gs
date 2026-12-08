@@ -160,13 +160,14 @@ function driveImageUrl_(fileId) {
 }
 
 function creditFromName_(name) {
+  // Solo crediti fotografo: "Ph …" nel nome file
   var stem = String(name || '').replace(/\.[^.]+$/, '');
   stem = stem.replace(/^\d+[._)\-\s]+/, '').trim();
   var m = stem.match(/(?:^|[\s_])Ph[.\s_]+(.+)$/i);
   if (m) return 'Ph ' + m[1].replace(/[_\s]+/g, ' ').trim();
-  if (stem.indexOf(',') >= 0 && stem.length > 25) return stem;
-  if (/^(IMG_|DSC|Still|foto|jack|alex|_)/i.test(stem)) return '';
-  if (/^[0-9a-f-]{8,}$/i.test(stem)) return '';
+  if (/^Ph[.\s_]+(.+)$/i.test(stem)) {
+    return 'Ph ' + stem.replace(/^Ph[.\s_]+/i, '').replace(/[_\s]+/g, ' ').trim();
+  }
   return '';
 }
 
