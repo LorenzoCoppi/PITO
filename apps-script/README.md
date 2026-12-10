@@ -22,6 +22,31 @@ Se aggiorni lo script: **Deploy → Manage deployments → matita → New versio
 3. Seleziona la funzione **`setupSerieColumn`** → ▶ **Run** (autorizza se chiesto)
 4. **Deploy → Manage deployments → matita → New version → Deploy**
 
+## Foglio — curriculum (`pito_cv`)
+
+Bio e CV del sito vivono in un **secondo tab** dello stesso spreadsheet delle opere.  
+**Senza Apps Script** (consigliato se non hai l’account Google dello script):
+
+1. Apri lo spreadsheet delle opere (quello con il tab `pito_opere`)
+2. In basso: **+** → rinomina il tab in **`pito_cv`**
+3. **File → Importa → Carica** il file [`data/pito_cv.csv`](../data/pito_cv.csv)
+4. Imposta: *Sostituisci foglio corrente* (o *Inserisci nuovi fogli* e poi rinomina in `pito_cv`)
+5. Pietro modifica le celle; al refresh del sito i testi si aggiornano (via OpenSheet)
+
+Alternativa con Apps Script: esegui **`setupCvSheet`** (o **`forceSetupCvSheet`** per ricreare dal seed).
+
+| Colonna | Uso |
+|---------|-----|
+| `ordine` | Ordine di lettura (bio ≈ 10, voci CV da 100 in su) |
+| `tipo` | `bio` (una riga) oppure `cv` (una riga per voce) |
+| `sezione_it` / `sezione_en` | Intestazione sezione (`Mostre` / `Exhibitions`, …); vuoto per `bio` |
+| `anno` | Anno (può restare vuoto sotto la stessa sezione) |
+| `testo_it` / `testo_en` | Testo IT/EN (per `bio`: più paragrafi separati da riga vuota) |
+
+Contatti (email / Instagram) restano in `index.html`.
+
+Fallback statico del sito: `data/cv.json` (usato se OpenSheet non risponde).
+
 ## Foglio — colonna `serie`
 
 La funzione `setupSerieColumn` crea la colonna e mette `sì` sulle serie note.
@@ -62,7 +87,8 @@ Se le immagini non si aprono, esegui **una volta** `shareImagesFolderOnce` dall�
 
 ## Cosa aggiorna il sito
 
-- Modifichi il **foglio** → il sito lo legge via OpenSheet al refresh pagina
+- Modifichi il tab **`pito_opere`** → opere via OpenSheet al refresh pagina
+- Modifichi il tab **`pito_cv`** → bio / curriculum via OpenSheet al refresh pagina
 - Foto su GitHub `media/` + `data/media.json` → push
 - Apps Script / Drive → `?refresh=1` (cache 6h), poi il background update può applicarlo
 - Nuova opera → riga sul foglio + cartella Drive / media con lo stesso `cartella_drive`

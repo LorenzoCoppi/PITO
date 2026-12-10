@@ -1,0 +1,186 @@
+{
+  "ok": true,
+  "rows": [
+    {
+      "ordine": 10,
+      "tipo": "bio",
+      "sezione_it": "",
+      "sezione_en": "",
+      "anno": "",
+      "testo_it": "Questa selezione di lavori segue un percorso di ricerca nato dalla riflessione sull’esaurimento del linguaggio, tema che trova nelle ultime opere una sua più chiara formalizzazione.\n\nLa ricerca di Pietro Coppi si sviluppa tra fotografia, performance e scultura, a partire dall’interesse per la poesia e il teatro di Samuel Beckett, dove la parola viene portata al limite fino a rivelare la propria dimensione sonora e fisica. Da questa prospettiva nasce anche il confronto con la ricerca musicale di Luciano Berio e con le sue Sequenze, in cui il linguaggio viene scomposto fino a diventare materia acustica. Il lavoro indaga il momento in cui la parola perde la propria funzione comunicativa e diventa presenza, gesto, rumore. La ricerca nasce dalla necessità di trovare nuove forme espressive capaci di raccontare il presente, recuperando una dimensione più autentica della parola attraverso il suo stesso consumo.\n\nA Coppi interessa il margine del linguaggio, la sbavatura, l’errore, ciò che rimane quando il significato si incrina. L’atto poetico emerge proprio in questa tensione, nel punto in cui la parola costruisce e distrugge se stessa. Non c’è nulla di più poetico che vedere un mancino scrivere con un inchiostro che non asciuga subito, la stessa mano che traccia la parola la trascina, la sporca e la trasforma. La scrittura nasce già modificata dal gesto che la produce, diventando allo stesso tempo parola e traccia, costruzione e perdita.",
+      "testo_en": "This selection of works follows a line of research that began with a reflection on the exhaustion of language, a theme that finds its clearest formalization in the latest pieces.\n\nPietro Coppi’s research moves between photography, performance and sculpture, starting from an interest in the poetry and theatre of Samuel Beckett, where the word is pushed to its limit until it reveals its own sonic and physical dimension. From this perspective comes also the dialogue with Luciano Berio’s musical research and his Sequenze, in which language is broken down until it becomes acoustic matter. The work investigates the moment in which the word loses its communicative function and becomes presence, gesture, noise. The research arises from the need to find new expressive forms capable of recounting the present, recovering a more authentic dimension of the word through its very consumption.\n\nCoppi is interested in the margins of language: the smudge, the error, what remains when meaning cracks. The poetic act emerges precisely in this tension, at the point where the word builds and destroys itself. There is nothing more poetic than watching a left-handed person write with ink that does not dry at once: the same hand that traces the word drags it, smears it, transforms it. Writing is born already altered by the gesture that produces it, becoming at once word and trace, construction and loss."
+    },
+    {
+      "ordine": 100,
+      "tipo": "cv",
+      "sezione_it": "Mostre",
+      "sezione_en": "Exhibitions",
+      "anno": "2026",
+      "testo_it": "“Come quando fuori piove”, a cura di Renata Fabbri",
+      "testo_en": "“Come quando fuori piove”, curated by Renata Fabbri"
+    },
+    {
+      "ordine": 110,
+      "tipo": "cv",
+      "sezione_it": "Mostre",
+      "sezione_en": "Exhibitions",
+      "anno": "",
+      "testo_it": "Rassegna dedicata ai giovani artisti, museo MACCA, Peccioli",
+      "testo_en": "Survey dedicated to young artists, MACCA museum, Peccioli"
+    },
+    {
+      "ordine": 120,
+      "tipo": "cv",
+      "sezione_it": "Mostre",
+      "sezione_en": "Exhibitions",
+      "anno": "2025",
+      "testo_it": "“La giostra”, Cremona Art Week",
+      "testo_en": "“La giostra”, Cremona Art Week"
+    },
+    {
+      "ordine": 130,
+      "tipo": "cv",
+      "sezione_it": "Mostre",
+      "sezione_en": "Exhibitions",
+      "anno": "",
+      "testo_it": "“Camera oscura”, studio di Vittorio Corsini",
+      "testo_en": "“Camera oscura”, studio di Vittorio Corsini"
+    },
+    {
+      "ordine": 140,
+      "tipo": "cv",
+      "sezione_it": "Mostre",
+      "sezione_en": "Exhibitions",
+      "anno": "",
+      "testo_it": "“Le due facce di Narciso”, interno 46",
+      "testo_en": "“Le due facce di Narciso”, interno 46"
+    },
+    {
+      "ordine": 150,
+      "tipo": "cv",
+      "sezione_it": "Mostre",
+      "sezione_en": "Exhibitions",
+      "anno": "",
+      "testo_it": "“Filter Bubbles”, Museo MAIO, Cassina de’ Pecchi",
+      "testo_en": "“Filter Bubbles”, Museo MAIO, Cassina de’ Pecchi"
+    },
+    {
+      "ordine": 160,
+      "tipo": "cv",
+      "sezione_it": "Mostre",
+      "sezione_en": "Exhibitions",
+      "anno": "",
+      "testo_it": "“La parabola del calabrone”, spazioContemporanea, Fondazione Clerici, Brescia",
+      "testo_en": "“La parabola del calabrone”, spazioContemporanea, Fondazione Clerici, Brescia"
+    },
+    {
+      "ordine": 170,
+      "tipo": "cv",
+      "sezione_it": "Mostre",
+      "sezione_en": "Exhibitions",
+      "anno": "",
+      "testo_it": "“Riflessi”, spazio Big Santa Marta, Milano",
+      "testo_en": "“Riflessi”, spazio Big Santa Marta, Milano"
+    },
+    {
+      "ordine": 180,
+      "tipo": "cv",
+      "sezione_it": "Mostre",
+      "sezione_en": "Exhibitions",
+      "anno": "2024",
+      "testo_it": "“La memoria non tace”",
+      "testo_en": "“La memoria non tace”"
+    },
+    {
+      "ordine": 190,
+      "tipo": "cv",
+      "sezione_it": "Mostre",
+      "sezione_en": "Exhibitions",
+      "anno": "",
+      "testo_it": "“Sguardi III”, Milano e Francoforte",
+      "testo_en": "“Sguardi III”, Milan and Frankfurt"
+    },
+    {
+      "ordine": 200,
+      "tipo": "cv",
+      "sezione_it": "Mostre",
+      "sezione_en": "Exhibitions",
+      "anno": "",
+      "testo_it": "Mostra d’arte diffusa, Massa Marittima",
+      "testo_en": "Diffuse art exhibition, Massa Marittima"
+    },
+    {
+      "ordine": 210,
+      "tipo": "cv",
+      "sezione_it": "Mostre",
+      "sezione_en": "Exhibitions",
+      "anno": "",
+      "testo_it": "“Maiastra”",
+      "testo_en": "“Maiastra”"
+    },
+    {
+      "ordine": 220,
+      "tipo": "cv",
+      "sezione_it": "Mostre",
+      "sezione_en": "Exhibitions",
+      "anno": "2023",
+      "testo_it": "“MUSELMANN”, omaggio ad Aldo Carpi, ex chiesa di San Carpoforo e Memoriale della Shoah, Milano",
+      "testo_en": "“MUSELMANN”, tribute to Aldo Carpi, former church of San Carpoforo and Shoah Memorial, Milan"
+    },
+    {
+      "ordine": 230,
+      "tipo": "cv",
+      "sezione_it": "Mostre",
+      "sezione_en": "Exhibitions",
+      "anno": "2022",
+      "testo_it": "Collettiva con Marino Marini, Carla Tolomeo, Mirza Cizmic – Among Artists Featured in Milan (ArtLever)",
+      "testo_en": "Group show with Marino Marini, Carla Tolomeo, Mirza Cizmic – Among Artists Featured in Milan (ArtLever)"
+    },
+    {
+      "ordine": 240,
+      "tipo": "cv",
+      "sezione_it": "Curatele e testi critici",
+      "sezione_en": "Curating and critical writing",
+      "anno": "2024",
+      "testo_it": "“Per al fine del Tempo”, Glenda Cinquegrana Art Consulting",
+      "testo_en": "“Per al fine del Tempo”, Glenda Cinquegrana Art Consulting"
+    },
+    {
+      "ordine": 250,
+      "tipo": "cv",
+      "sezione_it": "Curatele e testi critici",
+      "sezione_en": "Curating and critical writing",
+      "anno": "",
+      "testo_it": "Testi critici per “Ovunque” di Fabrizio Fortini e Filippo Zoli e “Geometrie variabili” di Matteo Negri",
+      "testo_en": "Critical texts for “Ovunque” by Fabrizio Fortini and Filippo Zoli and “Geometrie variabili” by Matteo Negri"
+    },
+    {
+      "ordine": 260,
+      "tipo": "cv",
+      "sezione_it": "Curatele e testi critici",
+      "sezione_en": "Curating and critical writing",
+      "anno": "2023",
+      "testo_it": "Cura la bipersonale “S’i’ fosse foco, arderei ’l mondo” e la collettiva “Caliptra”",
+      "testo_en": "Curates the two-person show “S’i’ fosse foco, arderei ’l mondo” and the group show “Caliptra”"
+    },
+    {
+      "ordine": 270,
+      "tipo": "cv",
+      "sezione_it": "Premi",
+      "sezione_en": "Awards",
+      "anno": "2024",
+      "testo_it": "Menzione d’onore, concorso Equita per Brera",
+      "testo_en": "Honourable mention, Equita competition for Brera"
+    },
+    {
+      "ordine": 280,
+      "tipo": "cv",
+      "sezione_it": "Formazione",
+      "sezione_en": "Education",
+      "anno": "2026",
+      "testo_it": "Diploma magistrale in pittura, Accademia di Belle Arti di Brera, Milano",
+      "testo_en": "Master’s degree in painting, Brera Academy of Fine Arts, Milan"
+    }
+  ],
+  "source": "seed"
+}

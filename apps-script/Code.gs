@@ -12,6 +12,7 @@
 
 var SHEET_ID = '1anDpqTO2UTa74BHvwwvTNntYRfvMWSJHxs9yFl3q7kc';
 var SHEET_NAME = 'pito_opere';
+// Tab curriculum: pito_cv (creato da setupCvSheet)
 var DRIVE_ROOT_ID = '1xvhCervSyjqi6KsJ0KW77O4sFtjVQsgT'; // cartella immagini
 
 var WEB_EXT = { jpg: 1, jpeg: 1, png: 1, webp: 1, gif: 1 };
@@ -331,6 +332,74 @@ function setupSerieColumn() {
 
   Logger.log('Colonna serie ok. Righe aggiornate: ' + updated);
   return { serieCol: serieCol + 1, updated: updated };
+}
+
+
+/**
+ * Esegui UNA VOLTA dall’editor Apps Script (▶ Run):
+ * crea il tab `pito_cv` (bio + curriculum) e lo riempie con i dati attuali del sito.
+ * Se il tab esiste già e ha righe, non sovrascrive (per non perdere modifiche di Pietro).
+ * Passa force=true per ricreare dal seed (cancella le righe esistenti).
+ */
+function setupCvSheet(force) {
+  var CV_SHEET_NAME = 'pito_cv';
+  var headers = ['ordine', 'tipo', 'sezione_it', 'sezione_en', 'anno', 'testo_it', 'testo_en'];
+  var seed = [
+    [10, "bio", "", "", "", "Questa selezione di lavori segue un percorso di ricerca nato dalla riflessione sull’esaurimento del linguaggio, tema che trova nelle ultime opere una sua più chiara formalizzazione.\n\nLa ricerca di Pietro Coppi si sviluppa tra fotografia, performance e scultura, a partire dall’interesse per la poesia e il teatro di Samuel Beckett, dove la parola viene portata al limite fino a rivelare la propria dimensione sonora e fisica. Da questa prospettiva nasce anche il confronto con la ricerca musicale di Luciano Berio e con le sue Sequenze, in cui il linguaggio viene scomposto fino a diventare materia acustica. Il lavoro indaga il momento in cui la parola perde la propria funzione comunicativa e diventa presenza, gesto, rumore. La ricerca nasce dalla necessità di trovare nuove forme espressive capaci di raccontare il presente, recuperando una dimensione più autentica della parola attraverso il suo stesso consumo.\n\nA Coppi interessa il margine del linguaggio, la sbavatura, l’errore, ciò che rimane quando il significato si incrina. L’atto poetico emerge proprio in questa tensione, nel punto in cui la parola costruisce e distrugge se stessa. Non c’è nulla di più poetico che vedere un mancino scrivere con un inchiostro che non asciuga subito, la stessa mano che traccia la parola la trascina, la sporca e la trasforma. La scrittura nasce già modificata dal gesto che la produce, diventando allo stesso tempo parola e traccia, costruzione e perdita.", "This selection of works follows a line of research that began with a reflection on the exhaustion of language, a theme that finds its clearest formalization in the latest pieces.\n\nPietro Coppi’s research moves between photography, performance and sculpture, starting from an interest in the poetry and theatre of Samuel Beckett, where the word is pushed to its limit until it reveals its own sonic and physical dimension. From this perspective comes also the dialogue with Luciano Berio’s musical research and his Sequenze, in which language is broken down until it becomes acoustic matter. The work investigates the moment in which the word loses its communicative function and becomes presence, gesture, noise. The research arises from the need to find new expressive forms capable of recounting the present, recovering a more authentic dimension of the word through its very consumption.\n\nCoppi is interested in the margins of language: the smudge, the error, what remains when meaning cracks. The poetic act emerges precisely in this tension, at the point where the word builds and destroys itself. There is nothing more poetic than watching a left-handed person write with ink that does not dry at once: the same hand that traces the word drags it, smears it, transforms it. Writing is born already altered by the gesture that produces it, becoming at once word and trace, construction and loss."],
+    [100, "cv", "Mostre", "Exhibitions", "2026", "“Come quando fuori piove”, a cura di Renata Fabbri", "“Come quando fuori piove”, curated by Renata Fabbri"],
+    [110, "cv", "Mostre", "Exhibitions", "", "Rassegna dedicata ai giovani artisti, museo MACCA, Peccioli", "Survey dedicated to young artists, MACCA museum, Peccioli"],
+    [120, "cv", "Mostre", "Exhibitions", "2025", "“La giostra”, Cremona Art Week", "“La giostra”, Cremona Art Week"],
+    [130, "cv", "Mostre", "Exhibitions", "", "“Camera oscura”, studio di Vittorio Corsini", "“Camera oscura”, studio di Vittorio Corsini"],
+    [140, "cv", "Mostre", "Exhibitions", "", "“Le due facce di Narciso”, interno 46", "“Le due facce di Narciso”, interno 46"],
+    [150, "cv", "Mostre", "Exhibitions", "", "“Filter Bubbles”, Museo MAIO, Cassina de’ Pecchi", "“Filter Bubbles”, Museo MAIO, Cassina de’ Pecchi"],
+    [160, "cv", "Mostre", "Exhibitions", "", "“La parabola del calabrone”, spazioContemporanea, Fondazione Clerici, Brescia", "“La parabola del calabrone”, spazioContemporanea, Fondazione Clerici, Brescia"],
+    [170, "cv", "Mostre", "Exhibitions", "", "“Riflessi”, spazio Big Santa Marta, Milano", "“Riflessi”, spazio Big Santa Marta, Milano"],
+    [180, "cv", "Mostre", "Exhibitions", "2024", "“La memoria non tace”", "“La memoria non tace”"],
+    [190, "cv", "Mostre", "Exhibitions", "", "“Sguardi III”, Milano e Francoforte", "“Sguardi III”, Milan and Frankfurt"],
+    [200, "cv", "Mostre", "Exhibitions", "", "Mostra d’arte diffusa, Massa Marittima", "Diffuse art exhibition, Massa Marittima"],
+    [210, "cv", "Mostre", "Exhibitions", "", "“Maiastra”", "“Maiastra”"],
+    [220, "cv", "Mostre", "Exhibitions", "2023", "“MUSELMANN”, omaggio ad Aldo Carpi, ex chiesa di San Carpoforo e Memoriale della Shoah, Milano", "“MUSELMANN”, tribute to Aldo Carpi, former church of San Carpoforo and Shoah Memorial, Milan"],
+    [230, "cv", "Mostre", "Exhibitions", "2022", "Collettiva con Marino Marini, Carla Tolomeo, Mirza Cizmic – Among Artists Featured in Milan (ArtLever)", "Group show with Marino Marini, Carla Tolomeo, Mirza Cizmic – Among Artists Featured in Milan (ArtLever)"],
+    [240, "cv", "Curatele e testi critici", "Curating and critical writing", "2024", "“Per al fine del Tempo”, Glenda Cinquegrana Art Consulting", "“Per al fine del Tempo”, Glenda Cinquegrana Art Consulting"],
+    [250, "cv", "Curatele e testi critici", "Curating and critical writing", "", "Testi critici per “Ovunque” di Fabrizio Fortini e Filippo Zoli e “Geometrie variabili” di Matteo Negri", "Critical texts for “Ovunque” by Fabrizio Fortini and Filippo Zoli and “Geometrie variabili” by Matteo Negri"],
+    [260, "cv", "Curatele e testi critici", "Curating and critical writing", "2023", "Cura la bipersonale “S’i’ fosse foco, arderei ’l mondo” e la collettiva “Caliptra”", "Curates the two-person show “S’i’ fosse foco, arderei ’l mondo” and the group show “Caliptra”"],
+    [270, "cv", "Premi", "Awards", "2024", "Menzione d’onore, concorso Equita per Brera", "Honourable mention, Equita competition for Brera"],
+    [280, "cv", "Formazione", "Education", "2026", "Diploma magistrale in pittura, Accademia di Belle Arti di Brera, Milano", "Master’s degree in painting, Brera Academy of Fine Arts, Milan"],
+  ];
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName(CV_SHEET_NAME);
+  if (!sh) {
+    sh = ss.insertSheet(CV_SHEET_NAME);
+  }
+
+  var existing = sh.getLastRow();
+  if (existing > 1 && !force) {
+    Logger.log('pito_cv già popolato (' + (existing - 1) + ' righe). Nessuna modifica. Chiama setupCvSheet(true) per forzare.');
+    return { created: false, rows: existing - 1 };
+  }
+
+  sh.clear();
+  sh.getRange(1, 1, 1, headers.length).setValues([headers]);
+  sh.setFrozenRows(1);
+  if (seed.length) {
+    sh.getRange(2, 1, 1 + seed.length, headers.length).setValues(seed);
+  }
+  // Larghezze utili per edit
+  sh.setColumnWidth(1, 70);
+  sh.setColumnWidth(2, 60);
+  sh.setColumnWidth(3, 160);
+  sh.setColumnWidth(4, 160);
+  sh.setColumnWidth(5, 60);
+  sh.setColumnWidth(6, 420);
+  sh.setColumnWidth(7, 420);
+
+  Logger.log('pito_cv pronto: ' + seed.length + ' righe');
+  return { created: true, rows: seed.length };
+}
+
+/** Come setupCvSheet(true): ricrea pito_cv dal seed (cancella le righe esistenti). */
+function forceSetupCvSheet() {
+  return setupCvSheet(true);
 }
 
 function readSheetRows_() {

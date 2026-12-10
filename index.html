@@ -202,6 +202,11 @@ const SHEET_URLS = [
 const MEDIA_URL = 'data/media.json';
 const FALLBACK_URL = 'data/works.json';
 const SERIES_URL = 'data/series.json';
+const CV_SHEET_CSV_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=pito_cv`;
+const CV_SHEET_URLS = [
+  `https://opensheet.elk.sh/${SHEET_ID}/pito_cv`
+];
+const CV_FALLBACK_URL = 'data/cv.json';
 
 let P = [];
 const SER={it:'In origine era la parola',en:'In origine era la parola'};
@@ -285,6 +290,139 @@ async function fetchSheetRows(){
     }catch(err){ lastErr = err; }
   }
   throw lastErr || new Error('Sheet non disponibile');
+}
+
+
+function parseOrdine(v){
+  const n = parseFloat(String(v??'').trim());
+  return Number.isFinite(n) ? n : 0;
+}
+
+function rowsToAbout(rows){
+  const sorted = (rows||[]).slice().sort((a,b)=>parseOrdine(a.ordine)-parseOrdine(b.ordine));
+  let bio_it = '', bio_en = '';
+  const sections = [];
+  const byKey = new Map();
+  for(const row of sorted){
+    const tipo = String(row.tipo||'').trim().toLowerCase();
+    if(tipo === 'bio'){
+      bio_it = String(row.testo_it||'');
+      bio_en = String(row.testo_en||row.testo_it||'');
+      continue;
+    }
+    if(tipo !== 'cv') continue;
+    const sit = String(row.sezione_it||'').trim();
+    if(!sit) continue;
+    const sen = String(row.sezione_en||sit).trim();
+    const testo_it = String(row.testo_it||'').trim();
+    if(!testo_it) continue;
+    const testo_en = String(row.testo_en||testo_it).trim();
+    const anno = String(row.anno||'').trim();
+    if(!byKey.has(sit)){
+      const sec = {it:sit, en:sen, items:[]};
+      byKey.set(sit, sec);
+      sections.push(sec);
+    }
+    byKey.get(sit).items.push([anno, testo_it, testo_en]);
+  }
+  return {
+    bio_it,
+    bio_en,
+    sections: sections.map(s=>[s.it, s.en, s.items])
+  };
+}
+
+function renderAbout(about){
+  if(!about) return;
+  const bio = $('.bio');
+  if(about.bio_it){
+    bio.dataset.it = about.bio_it;
+    bio.dataset.en = about.bio_en || about.bio_it;
+  }
+  const sections = about.sections || [];
+  if(sections.length){
+    $('#cv').innerHTML = sections.map(c=>
+      `<h4 class="m" ${B(c[0],c[1])}</h4>`+
+      c[2].map(r=>`<div><span class="m">${esc(r[0])}</span><span ${B(r[1],r[2]||r[1])}</span></div>`).join('')
+    ).join('');
+  }
+}
+
+function parseCsv(text){
+  const rows = [];
+  let row = [], cell = '', i = 0, q = false;
+  const pushCell = ()=>{ row.push(cell); cell = ''; };
+  const pushRow = ()=>{ if(row.length > 1 || (row[0]||'').trim()) rows.push(row); row = []; };
+  while(i < text.length){
+    const c = text[i];
+    if(q){
+      if(c === '"'){
+        if(text[i+1] === '"'){ cell += '"'; i += 2; continue; }
+        q = false; i++; continue;
+      }
+      cell += c; i++; continue;
+    }
+    if(c === '"'){ q = true; i++; continue; }
+    if(c === ','){ pushCell(); i++; continue; }
+    if(c === '\n'){ pushCell(); pushRow(); i++; continue; }
+    if(c === '\r'){ i++; continue; }
+    cell += c; i++;
+  }
+  pushCell(); pushRow();
+  if(rows.length < 2) return [];
+  const headers = rows[0].map(h=>String(h||'').trim().toLowerCase());
+  return rows.slice(1).map(cols=>{
+    const obj = {};
+    headers.forEach((h,j)=>{ if(h) obj[h] = cols[j] ?? ''; });
+    return obj;
+  }).filter(r=>Object.values(r).some(v=>String(v||'').trim()));
+}
+
+async function fetchCvRows(){
+  let lastErr;
+  // 1) CSV diretto da Google (niente cache OpenSheet)
+  try{
+    const res = await fetch(CV_SHEET_CSV_URL,{cache:'no-store'});
+    if(!res.ok) throw new Error('CSV HTTP '+res.status);
+    const text = await res.text();
+    if(/^\s*<(!doctype|html)/i.test(text)) throw new Error('CSV non pubblico');
+    const data = parseCsv(text);
+    if(data.length) return data;
+    throw new Error('CSV vuoto');
+  }catch(err){ lastErr = err; }
+  // 2) OpenSheet (cache ~30–60s)
+  for(const url of CV_SHEET_URLS){
+    try{
+      const res = await fetch(url,{cache:'no-store'});
+      if(!res.ok) throw new Error('HTTP '+res.status);
+      const data = await res.json();
+      if(Array.isArray(data) && data.length) return data;
+      throw new Error('CV sheet non array');
+    }catch(err){ lastErr = err; }
+  }
+  // 3) Fallback statico
+  try{
+    const res = await fetch(CV_FALLBACK_URL,{cache:'no-store'});
+    if(!res.ok) throw new Error('cv.json HTTP '+res.status);
+    const data = await res.json();
+    if(Array.isArray(data) && data.length) return data;
+    if(Array.isArray(data.rows) && data.rows.length) return data.rows;
+    throw new Error('cv.json vuoto');
+  }catch(err){
+    throw lastErr || err;
+  }
+}
+
+async function loadAbout(){
+  try{
+    const rows = await fetchCvRows();
+    const about = rowsToAbout(rows);
+    if(!about.bio_it && !(about.sections||[]).length) throw new Error('CV vuoto');
+    return about;
+  }catch(err){
+    console.warn('Foglio CV non disponibile, uso fallback HTML', err);
+    return null;
+  }
 }
 
 async function loadWorksFromSheet(){
@@ -576,21 +714,25 @@ function showLoadError(err){
 async function boot(){
   try{
     const seriesReady = loadSeriesMeta();
+    const aboutReady = loadAbout();
     const works = await loadWorksFast();
     await seriesReady;
+    const aboutData = await aboutReady;
     P = works.map(normalizeWork).map(enrichWorkSeries);
     paintLists();
-    initApp();
+    initApp(aboutData);
     finishPreloader();
     refreshAppsScriptInBackground();
   }catch(err){
     showLoadError(err);
   }
 }
-function initApp(){
-const CV=[["Mostre", "Exhibitions", [[2026, "“Come quando fuori piove”, a cura di Renata Fabbri", "“Come quando fuori piove”, curated by Renata Fabbri"], ["", "Rassegna dedicata ai giovani artisti, museo MACCA, Peccioli", "Survey dedicated to young artists, MACCA museum, Peccioli"], [2025, "“La giostra”, Cremona Art Week"], ["", "“Camera oscura”, studio di Vittorio Corsini"], ["", "“Le due facce di Narciso”, interno 46"], ["", "“Filter Bubbles”, Museo MAIO, Cassina de’ Pecchi"], ["", "“La parabola del calabrone”, spazioContemporanea, Fondazione Clerici, Brescia"], ["", "“Riflessi”, spazio Big Santa Marta, Milano"], [2024, "“La memoria non tace”"], ["", "“Sguardi III”, Milano e Francoforte", "“Sguardi III”, Milan and Frankfurt"], ["", "Mostra d’arte diffusa, Massa Marittima", "Diffuse art exhibition, Massa Marittima"], ["", "“Maiastra”"], [2023, "“MUSELMANN”, omaggio ad Aldo Carpi, ex chiesa di San Carpoforo e Memoriale della Shoah, Milano", "“MUSELMANN”, tribute to Aldo Carpi, former church of San Carpoforo and Shoah Memorial, Milan"], [2022, "Collettiva con Marino Marini, Carla Tolomeo, Mirza Cizmic – Among Artists Featured in Milan (ArtLever)", "Group show with Marino Marini, Carla Tolomeo, Mirza Cizmic – Among Artists Featured in Milan (ArtLever)"]]], ["Curatele e testi critici", "Curating and critical writing", [[2024, "“Per al fine del Tempo”, Glenda Cinquegrana Art Consulting", "“Per al fine del Tempo”, Glenda Cinquegrana Art Consulting"], ["", "Testi critici per “Ovunque” di Fabrizio Fortini e Filippo Zoli e “Geometrie variabili” di Matteo Negri", "Critical texts for “Ovunque” by Fabrizio Fortini and Filippo Zoli and “Geometrie variabili” by Matteo Negri"], [2023, "Cura la bipersonale “S’i’ fosse foco, arderei ’l mondo” e la collettiva “Caliptra”", "Curates the two-person show “S’i’ fosse foco, arderei ’l mondo” and the group show “Caliptra”"]]], ["Premi", "Awards", [[2024, "Menzione d’onore, concorso Equita per Brera", "Honourable mention, Equita competition for Brera"]]], ["Formazione", "Education", [[2026, "Diploma magistrale in pittura, Accademia di Belle Arti di Brera, Milano", "Master’s degree in painting, Brera Academy of Fine Arts, Milan"]]]];
-$('#cv').innerHTML=CV.map(c=>`<h4 class="m" ${B(c[0],c[1])}</h4>`+c[2].map(r=>`<div><span class="m">${r[0]}</span><span ${B(r[1],r[2]||r[1])}</span></div>`).join('')).join('');
-
+function initApp(aboutData){
+const FALLBACK_CV=[["Mostre", "Exhibitions", [[2026, "“Come quando fuori piove”, a cura di Renata Fabbri", "“Come quando fuori piove”, curated by Renata Fabbri"], ["", "Rassegna dedicata ai giovani artisti, museo MACCA, Peccioli", "Survey dedicated to young artists, MACCA museum, Peccioli"], [2025, "“La giostra”, Cremona Art Week"], ["", "“Camera oscura”, studio di Vittorio Corsini"], ["", "“Le due facce di Narciso”, interno 46"], ["", "“Filter Bubbles”, Museo MAIO, Cassina de’ Pecchi"], ["", "“La parabola del calabrone”, spazioContemporanea, Fondazione Clerici, Brescia"], ["", "“Riflessi”, spazio Big Santa Marta, Milano"], [2024, "“La memoria non tace”"], ["", "“Sguardi III”, Milano e Francoforte", "“Sguardi III”, Milan and Frankfurt"], ["", "Mostra d’arte diffusa, Massa Marittima", "Diffuse art exhibition, Massa Marittima"], ["", "“Maiastra”"], [2023, "“MUSELMANN”, omaggio ad Aldo Carpi, ex chiesa di San Carpoforo e Memoriale della Shoah, Milano", "“MUSELMANN”, tribute to Aldo Carpi, former church of San Carpoforo and Shoah Memorial, Milan"], [2022, "Collettiva con Marino Marini, Carla Tolomeo, Mirza Cizmic – Among Artists Featured in Milan (ArtLever)", "Group show with Marino Marini, Carla Tolomeo, Mirza Cizmic – Among Artists Featured in Milan (ArtLever)"]]], ["Curatele e testi critici", "Curating and critical writing", [[2024, "“Per al fine del Tempo”, Glenda Cinquegrana Art Consulting", "“Per al fine del Tempo”, Glenda Cinquegrana Art Consulting"], ["", "Testi critici per “Ovunque” di Fabrizio Fortini e Filippo Zoli e “Geometrie variabili” di Matteo Negri", "Critical texts for “Ovunque” by Fabrizio Fortini and Filippo Zoli and “Geometrie variabili” by Matteo Negri"], [2023, "Cura la bipersonale “S’i’ fosse foco, arderei ’l mondo” e la collettiva “Caliptra”", "Curates the two-person show “S’i’ fosse foco, arderei ’l mondo” and the group show “Caliptra”"]]], ["Premi", "Awards", [[2024, "Menzione d’onore, concorso Equita per Brera", "Honourable mention, Equita competition for Brera"]]], ["Formazione", "Education", [[2026, "Diploma magistrale in pittura, Accademia di Belle Arti di Brera, Milano", "Master’s degree in painting, Brera Academy of Fine Arts, Milan"]]]];
+if(aboutData) renderAbout(aboutData);
+else {
+  $('#cv').innerHTML=FALLBACK_CV.map(c=>`<h4 class="m" ${B(c[0],c[1])}</h4>`+c[2].map(r=>`<div><span class="m">${r[0]}</span><span ${B(r[1],r[2]||r[1])}</span></div>`).join('')).join('');
+}
 /* language */
 const nw=s=>s.split('\n').map(p=>{for(let k=0;k<2;k++)p=p.replace(/(^|\s)(\p{L}{1,2}) (?=\S)/gu,'$1$2\u00a0');return p.replace(/ (\S+)$/,'\u00a0$1')}).join('\n');
 function setLang(l){L=l;document.documentElement.lang=l;$$('[data-it]').forEach(e=>e.textContent=nw(e.dataset[l]));$$('[data-l]').forEach(b=>b.classList.toggle('on',b.dataset.l==l))}
