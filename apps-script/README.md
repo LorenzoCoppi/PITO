@@ -97,7 +97,7 @@ Il modal all’apertura del sito legge la cartella Drive **`popup`** (accanto a 
 | immagini spostate in **`old/`** (o `backup/`) | ignorate → popup e bottone spariscono |
 | file opzionale **`titolo.txt`** (in root) | testo del titolo (default: `MOSTRA IN ATTO`) |
 
-Dopo aver cambiato/rimosso il volantino: apri `…/exec?refresh=1` (cache 6h) oppure esegui `clearWorksCache`, poi ricarica il sito.
+Il popup si aggiorna **a ogni caricamento** della pagina (`…/exec?only=popup`, senza cache 6h): basta cambiare/rimuovere il file in Drive e ricaricare il sito.
 
 Fallback statico: `data/popup.json` (`image: null` = niente popup se Apps Script non risponde).
 

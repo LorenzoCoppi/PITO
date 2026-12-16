@@ -23,13 +23,32 @@ var CACHE_CHUNK = 90000; // CacheService ~100KB/chiave
 
 function doGet(e) {
   try {
+    var only = e && e.parameter ? String(e.parameter.only || '') : '';
+    // Popup sempre fresco da Drive (come le foto): niente cache 6h
+    if (only === 'popup') {
+      return ContentService
+        .createTextOutput(JSON.stringify({
+          ok: true,
+          popup: buildPopup_(),
+          generatedAt: new Date().toISOString(),
+          source: 'drive-popup'
+        }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
     var refresh = e && e.parameter && String(e.parameter.refresh || '') === '1';
     if (!refresh) {
       var cached = cacheGet_(CACHE_KEY);
       if (cached) {
-        return ContentService
-          .createTextOutput(cached)
-          .setMimeType(ContentService.MimeType.JSON);
+        // opere in cache, ma popup riletto da Drive a ogni richiesta
+        try {
+          var obj = JSON.parse(cached);
+          obj.popup = buildPopup_();
+          obj.generatedAt = new Date().toISOString();
+          return ContentService
+            .createTextOutput(JSON.stringify(obj))
+            .setMimeType(ContentService.MimeType.JSON);
+        } catch (errCached) {}
       }
     }
 
@@ -88,17 +107,22 @@ function buildPopup_() {
       return naturalCompare_(a.name, b.name);
     });
     var img = images[0];
+    var file = DriveApp.getFileById(img.id);
     try {
-      DriveApp.getFileById(img.id).setSharing(
+      file.setSharing(
         DriveApp.Access.ANYONE_WITH_LINK,
         DriveApp.Permission.VIEW
       );
     } catch (errShare) {}
+    var ver = 0;
+    try { ver = file.getLastUpdated().getTime(); } catch (errVer) {}
     return {
       title: title || 'MOSTRA IN ATTO',
-      image: driveImageUrl_(img.id),
+      // #t= forza il browser a riprendere l’immagine se cambia su Drive
+      image: driveImageUrl_(img.id) + '#t=' + ver,
       fileId: img.id,
-      name: img.name
+      name: img.name,
+      updatedAt: ver || null
     };
   } catch (err) {
     Logger.log('buildPopup_ ' + err);
