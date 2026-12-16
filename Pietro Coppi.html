@@ -181,7 +181,7 @@ Coppi is interested in the margins of language: the smudge, the error, what rema
 <div class="cv" id="cv"></div>
 <div id="ct">
 <h4 class="m" data-it="Contatti" data-en="Contact">Contatti</h4>
-<p><a href="mailto:pietro.coppi@gmail.it" data-h>pietro.coppi@gmail.it</a><button class="m" id="cp" data-h data-it="COPIA" data-en="COPY">COPIA</button></p>
+<p><a href="mailto:coppipietrogiovanni@gmail.it" data-h>coppipietrogiovanni@gmail.it</a><button class="m" id="cp" data-h data-it="COPIA" data-en="COPY">COPIA</button></p>
 <p><a href="https://www.instagram.com/pitospaintings/" target="_blank" rel="noopener" data-h>@pitospaintings</a></p>
 </div>
 </div></div></div>
@@ -831,7 +831,7 @@ function about(on,sc){ab.classList.toggle('on',on);document.body.style.overflow=
 $('#nA').onclick=()=>about(!ab.classList.contains('on'));
 $('#nC').onclick=()=>about(true,true);
 $('#lg').onclick=()=>{about(false);hy=0;if(location.hash)location.hash='';else scrollTo({top:0,behavior:'smooth'})};
-$('#cp').onclick=async()=>{const b=$('#cp');try{await navigator.clipboard.writeText('pietro.coppi@gmail.it')}catch(e){}b.textContent=L=='it'?'COPIATO':'COPIED';setTimeout(()=>b.textContent=b.dataset[L],1400)};
+$('#cp').onclick=async()=>{const b=$('#cp');try{await navigator.clipboard.writeText('coppipietrogiovanni@gmail.it')}catch(e){}b.textContent=L=='it'?'COPIATO':'COPIED';setTimeout(()=>b.textContent=b.dataset[L],1400)};
 
 /* clicks */
 document.addEventListener('click',e=>{
