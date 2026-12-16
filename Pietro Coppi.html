@@ -364,10 +364,10 @@ function rowsToAbout(rows){
     // Qualsiasi riga con testo (anche senza tipo/sezione) → voce CV.
     // Eredita sezione dalla riga sopra; se non c’è, va in "Altro" (mai scartata).
     if(tipo && tipo !== 'cv') continue;
-    const sit = String(row.sezione_it||'').trim() || lastSit || 'Altro';
-    const sen = String(row.sezione_en||'').trim() || lastSen || (sit==='Altro'?'Other':sit);
-    lastSit = sit;
-    lastSen = sen;
+    const sitRaw = String(row.sezione_it||'').trim() || lastSit || 'Altro';
+    const senRaw = String(row.sezione_en||'').trim() || lastSen || (sitRaw.toLowerCase()==='altro'?'Other':sitRaw);
+    lastSit = sitRaw;
+    lastSen = senRaw;
     const rawEn = String(row.testo_en||rawIt).trim();
     const splitIt = splitCvText(rawIt);
     const splitEn = splitCvText(rawEn);
@@ -375,12 +375,19 @@ function rowsToAbout(rows){
     const testo_en = splitEn.text || splitIt.text || rawEn;
     const link = String(row.link||row.url||'').trim() || splitIt.link || splitEn.link;
     const anno = String(row.anno||'').trim();
-    if(!byKey.has(sit)){
-      const sec = {it:sit, en:sen, items:[]};
-      byKey.set(sit, sec);
+    // stessa sezione anche se scritta "mostre" / "Mostre"
+    const sitKey = sitRaw.toLowerCase();
+    if(!byKey.has(sitKey)){
+      const sec = {it:sitRaw, en:senRaw, items:[]};
+      byKey.set(sitKey, sec);
       sections.push(sec);
+    }else{
+      const sec = byKey.get(sitKey);
+      // preferisci il casing “bello” se arriva dopo in minuscolo
+      if(sitRaw !== sitRaw.toLowerCase() && sec.it === sec.it.toLowerCase()) sec.it = sitRaw;
+      if(senRaw !== senRaw.toLowerCase() && sec.en === sec.en.toLowerCase()) sec.en = senRaw;
     }
-    byKey.get(sit).items.push([anno, testo_it, testo_en, link]);
+    byKey.get(sitKey).items.push([anno, testo_it, testo_en, link]);
   }
   return {
     bio_it,
