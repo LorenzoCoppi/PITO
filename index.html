@@ -216,7 +216,7 @@ const K=5,AR=['4/5','3/2','1/1','5/4','2/3'];
 
 /* Boot veloce: OpenSheet+media.json → works.json; Apps Script in background */
 /* Dopo il deploy, incolla l'URL …/exec qui (o window.PITO_DATA_URL) */
-const APPS_SCRIPT_URL = window.PITO_DATA_URL || 'https://script.google.com/macros/s/AKfycbzUXn89RaSHe0kybUK4R9JpcDgX5h5O5PpHLDyt4wS38KvhhqApp0e4mlKmUY6G6ObTkw/exec';
+const APPS_SCRIPT_URL = window.PITO_DATA_URL || 'https://script.google.com/macros/s/AKfycbzZRWNvzhwIHcSc-qZl3jyAQgrTJUNqXcqyQeaRmU4kTwvks0krmUskS24jXuOmeYQI7A/exec';
 const SHEET_ID = '1anDpqTO2UTa74BHvwwvTNntYRfvMWSJHxs9yFl3q7kc';
 const SHEET_URLS = [
   `https://opensheet.elk.sh/${SHEET_ID}/pito_opere`,
@@ -340,23 +340,34 @@ function cvItemHtml(r){
 }
 
 function rowsToAbout(rows){
-  const sorted = (rows||[]).slice().sort((a,b)=>parseOrdine(a.ordine)-parseOrdine(b.ordine));
+  // Ordine: per `ordine` se c’è, altrimenti posizione nel foglio (righe “continuazione” restano al posto giusto)
+  const sorted = (rows||[]).map((r,i)=>({r,i})).sort((a,b)=>{
+    const ao=String(a.r.ordine||'').trim(), bo=String(b.r.ordine||'').trim();
+    const an=parseFloat(ao), bn=parseFloat(bo);
+    const aOk=Number.isFinite(an), bOk=Number.isFinite(bn);
+    if(aOk && bOk && an!==bn) return an-bn;
+    return a.i-b.i;
+  }).map(x=>x.r);
   let bio_it = '', bio_en = '';
   const sections = [];
   const byKey = new Map();
+  let lastSit = '', lastSen = '';
   for(const row of sorted){
-    const tipo = String(row.tipo||'').trim().toLowerCase();
+    let tipo = String(row.tipo||'').trim().toLowerCase();
+    const rawIt = String(row.testo_it||row.testo||row.testo_en||'').trim();
+    if(!rawIt && tipo !== 'bio') continue;
     if(tipo === 'bio'){
       bio_it = String(row.testo_it||'');
       bio_en = String(row.testo_en||row.testo_it||'');
       continue;
     }
-    if(tipo !== 'cv') continue;
-    const sit = String(row.sezione_it||'').trim();
-    if(!sit) continue;
-    const sen = String(row.sezione_en||sit).trim();
-    const rawIt = String(row.testo_it||'').trim();
-    if(!rawIt) continue;
+    // Qualsiasi riga con testo (anche senza tipo/sezione) → voce CV.
+    // Eredita sezione dalla riga sopra; se non c’è, va in "Altro" (mai scartata).
+    if(tipo && tipo !== 'cv') continue;
+    const sit = String(row.sezione_it||'').trim() || lastSit || 'Altro';
+    const sen = String(row.sezione_en||'').trim() || lastSen || (sit==='Altro'?'Other':sit);
+    lastSit = sit;
+    lastSen = sen;
     const rawEn = String(row.testo_en||rawIt).trim();
     const splitIt = splitCvText(rawIt);
     const splitEn = splitCvText(rawEn);
@@ -524,6 +535,45 @@ async function loadWorksFast(){
   }
 }
 
+function workMatchKey(w){
+  return normKey(w.cartella || w.folder || w.t || '');
+}
+function mergeWorksPreserveMedia(incoming, mediaPack){
+  // Se Apps Script (cache) manda un'opera senza foto, non cancellare quelle già caricate / in media.json
+  const prev = new Map((P||[]).map(w=>[workMatchKey(w), w]));
+  const media = mediaPack && mediaPack.media;
+  const idx = mediaPack && mediaPack.idx;
+  return (incoming||[]).map(w=>{
+    const old = prev.get(workMatchKey(w));
+    let next = w;
+    const nextImgs = Array.isArray(next.imgs) ? next.imgs.filter(Boolean) : [];
+    if(!nextImgs.length && old){
+      const oldImgs = Array.isArray(old.imgs) ? old.imgs.filter(Boolean) : [];
+      if(oldImgs.length){
+        next = Object.assign({}, next, {
+          imgs: old.imgs,
+          credits: old.credits || oldImgs.map(()=>''),
+          ar: old.ar || oldImgs.map(()=>1.5),
+          ws: next.ws && next.ws.length ? next.ws : old.ws,
+          lay: next.lay || old.lay
+        });
+      }
+    }
+    const stillEmpty = !(Array.isArray(next.imgs) && next.imgs.filter(Boolean).length);
+    if(stillEmpty && media && idx){
+      const packed = mediaItemsFor(media, idx, next.cartella||'', next.t||'');
+      if(packed.imgs && packed.imgs.length){
+        next = Object.assign({}, next, {
+          cartella: packed.cartella || next.cartella,
+          imgs: packed.imgs,
+          credits: packed.credits,
+          ar: packed.imgs.map(()=>1.5)
+        });
+      }
+    }
+    return next;
+  });
+}
 function commitWorks(works){
   P = works.map(normalizeWork).map(enrichWorkSeries);
   if(refreshUI) refreshUI();
@@ -532,11 +582,15 @@ function commitWorks(works){
 
 function refreshAppsScriptInBackground(){
   if(!APPS_SCRIPT_URL) return;
-  loadWorksFromAppsScript(4000).then(payload=>{
+  Promise.all([
+    loadWorksFromAppsScript(4000),
+    fetch(MEDIA_URL,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null)
+  ]).then(([payload, media])=>{
     const works = payload && payload.works;
     if(works && works.length){
+      const mediaPack = media ? {media, idx: mediaIndex(media)} : null;
       console.info('Apps Script: aggiornamento in background');
-      commitWorks(works);
+      commitWorks(mergeWorksPreserveMedia(works, mediaPack));
     }
     if(payload && 'popup' in payload) applyPopup(payload.popup);
   }).catch(err=>{

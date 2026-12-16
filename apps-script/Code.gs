@@ -17,8 +17,8 @@ var DRIVE_ROOT_ID = '1xvhCervSyjqi6KsJ0KW77O4sFtjVQsgT'; // cartella immagini
 var POPUP_FOLDER_ID = '1udBQq_C4a4mCMYbJLJG0Nh0eDkQqfF9r'; // cartella popup (volantino mostra)
 
 var WEB_EXT = { jpg: 1, jpeg: 1, png: 1, webp: 1, gif: 1 };
-var CACHE_KEY = 'pito_works_json_v3';
-var CACHE_SEC = 21600; // 6 ore — rebuild con ?refresh=1
+var CACHE_KEY = 'pito_works_json_v4';
+var CACHE_SEC = 900; // 15 min — nuove foto Drive compaiono senza aspettare ore
 var CACHE_CHUNK = 90000; // CacheService ~100KB/chiave
 
 function doGet(e) {

@@ -44,6 +44,9 @@ Alternativa con Apps Script: esegui **`setupCvSheet`** (o **`forceSetupCvSheet`*
 | `testo_it` / `testo_en` | Testo IT/EN (per `bio`: più paragrafi separati da riga vuota) |
 | `link` | (opzionale) URL della mostra: sul sito il nome diventa cliccabile. Se manca, il sito usa il primo `https://…` trovato in `testo_it` |
 
+**Nuova voce CV:** basta `testo_it`. Idealmente compila anche `tipo=cv`, `sezione_it`, `ordine`.  
+Se mancano `tipo` / `sezione`, il sito **non scarta** la riga: eredita la sezione sopra, oppure usa `Altro`.
+
 Contatti (email / Instagram) restano in `index.html`.
 
 Fallback statico del sito: `data/cv.json` (usato se OpenSheet non risponde).
@@ -79,7 +82,7 @@ Segna `serie = sì` almeno per: *In origine era la parola*, *Hai mai provato a s
 Il sito carica prima **OpenSheet + media.json** (GitHub Pages, veloce).
 Apps Script gira in background e non blocca il preloader.
 
-La Web App mette in cache la risposta per **6 ore**.
+La Web App mette in cache la risposta per **15 minuti**.
 - Forza rebuild: apri `…/exec?refresh=1`
 - Oppure esegui `clearWorksCache` dall’editor
 
