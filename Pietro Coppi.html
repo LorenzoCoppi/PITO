@@ -202,6 +202,11 @@ const SHEET_URLS = [
 const MEDIA_URL = 'data/media.json';
 const FALLBACK_URL = 'data/works.json';
 const SERIES_URL = 'data/series.json';
+const CV_SHEET_CSV_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=pito_cv`;
+const CV_SHEET_URLS = [
+  `https://opensheet.elk.sh/${SHEET_ID}/pito_cv`
+];
+const CV_FALLBACK_URL = 'data/cv.json';
 
 let P = [];
 const SER={it:'In origine era la parola',en:'In origine era la parola'};
@@ -269,7 +274,7 @@ function rowToWork(row, media, idx){
     serie,
     imgs,
     credits,
-    ar: imgs.map(()=>1.5)
+    ar: imgs.map(()=>0)
   };
 }
 
@@ -285,6 +290,139 @@ async function fetchSheetRows(){
     }catch(err){ lastErr = err; }
   }
   throw lastErr || new Error('Sheet non disponibile');
+}
+
+
+function parseOrdine(v){
+  const n = parseFloat(String(v??'').trim());
+  return Number.isFinite(n) ? n : 0;
+}
+
+function rowsToAbout(rows){
+  const sorted = (rows||[]).slice().sort((a,b)=>parseOrdine(a.ordine)-parseOrdine(b.ordine));
+  let bio_it = '', bio_en = '';
+  const sections = [];
+  const byKey = new Map();
+  for(const row of sorted){
+    const tipo = String(row.tipo||'').trim().toLowerCase();
+    if(tipo === 'bio'){
+      bio_it = String(row.testo_it||'');
+      bio_en = String(row.testo_en||row.testo_it||'');
+      continue;
+    }
+    if(tipo !== 'cv') continue;
+    const sit = String(row.sezione_it||'').trim();
+    if(!sit) continue;
+    const sen = String(row.sezione_en||sit).trim();
+    const testo_it = String(row.testo_it||'').trim();
+    if(!testo_it) continue;
+    const testo_en = String(row.testo_en||testo_it).trim();
+    const anno = String(row.anno||'').trim();
+    if(!byKey.has(sit)){
+      const sec = {it:sit, en:sen, items:[]};
+      byKey.set(sit, sec);
+      sections.push(sec);
+    }
+    byKey.get(sit).items.push([anno, testo_it, testo_en]);
+  }
+  return {
+    bio_it,
+    bio_en,
+    sections: sections.map(s=>[s.it, s.en, s.items])
+  };
+}
+
+function renderAbout(about){
+  if(!about) return;
+  const bio = $('.bio');
+  if(about.bio_it){
+    bio.dataset.it = about.bio_it;
+    bio.dataset.en = about.bio_en || about.bio_it;
+  }
+  const sections = about.sections || [];
+  if(sections.length){
+    $('#cv').innerHTML = sections.map(c=>
+      `<h4 class="m" ${B(c[0],c[1])}</h4>`+
+      c[2].map(r=>`<div><span class="m">${esc(r[0])}</span><span ${B(r[1],r[2]||r[1])}</span></div>`).join('')
+    ).join('');
+  }
+}
+
+function parseCsv(text){
+  const rows = [];
+  let row = [], cell = '', i = 0, q = false;
+  const pushCell = ()=>{ row.push(cell); cell = ''; };
+  const pushRow = ()=>{ if(row.length > 1 || (row[0]||'').trim()) rows.push(row); row = []; };
+  while(i < text.length){
+    const c = text[i];
+    if(q){
+      if(c === '"'){
+        if(text[i+1] === '"'){ cell += '"'; i += 2; continue; }
+        q = false; i++; continue;
+      }
+      cell += c; i++; continue;
+    }
+    if(c === '"'){ q = true; i++; continue; }
+    if(c === ','){ pushCell(); i++; continue; }
+    if(c === '\n'){ pushCell(); pushRow(); i++; continue; }
+    if(c === '\r'){ i++; continue; }
+    cell += c; i++;
+  }
+  pushCell(); pushRow();
+  if(rows.length < 2) return [];
+  const headers = rows[0].map(h=>String(h||'').trim().toLowerCase());
+  return rows.slice(1).map(cols=>{
+    const obj = {};
+    headers.forEach((h,j)=>{ if(h) obj[h] = cols[j] ?? ''; });
+    return obj;
+  }).filter(r=>Object.values(r).some(v=>String(v||'').trim()));
+}
+
+async function fetchCvRows(){
+  let lastErr;
+  // 1) CSV diretto da Google (niente cache OpenSheet)
+  try{
+    const res = await fetch(CV_SHEET_CSV_URL,{cache:'no-store'});
+    if(!res.ok) throw new Error('CSV HTTP '+res.status);
+    const text = await res.text();
+    if(/^\s*<(!doctype|html)/i.test(text)) throw new Error('CSV non pubblico');
+    const data = parseCsv(text);
+    if(data.length) return data;
+    throw new Error('CSV vuoto');
+  }catch(err){ lastErr = err; }
+  // 2) OpenSheet (cache ~30–60s)
+  for(const url of CV_SHEET_URLS){
+    try{
+      const res = await fetch(url,{cache:'no-store'});
+      if(!res.ok) throw new Error('HTTP '+res.status);
+      const data = await res.json();
+      if(Array.isArray(data) && data.length) return data;
+      throw new Error('CV sheet non array');
+    }catch(err){ lastErr = err; }
+  }
+  // 3) Fallback statico
+  try{
+    const res = await fetch(CV_FALLBACK_URL,{cache:'no-store'});
+    if(!res.ok) throw new Error('cv.json HTTP '+res.status);
+    const data = await res.json();
+    if(Array.isArray(data) && data.length) return data;
+    if(Array.isArray(data.rows) && data.rows.length) return data.rows;
+    throw new Error('cv.json vuoto');
+  }catch(err){
+    throw lastErr || err;
+  }
+}
+
+async function loadAbout(){
+  try{
+    const rows = await fetchCvRows();
+    const about = rowsToAbout(rows);
+    if(!about.bio_it && !(about.sections||[]).length) throw new Error('CV vuoto');
+    return about;
+  }catch(err){
+    console.warn('Foglio CV non disponibile, uso fallback HTML', err);
+    return null;
+  }
 }
 
 async function loadWorksFromSheet(){
@@ -367,7 +505,9 @@ function normalizePiece(w){
     credits.push(String(rawCredits[i]||'').trim());
   });
   let ar = Array.isArray(w.ar) ? w.ar.map(Number) : [];
-  if(ar.length !== imgs.length) ar = imgs.map(()=>1.5);
+  if(ar.length !== imgs.length) ar = imgs.map(()=>0);
+  // 1.5 era un placeholder del foglio/Apps Script: ritratta come “da misurare”
+  if(ar.length && ar.every(v=>!v || Math.abs(v-1.5)<1e-6)) ar = ar.map(()=>0);
   const out = {
     t: w.t || '',
     sub: w.sub || '',
@@ -460,7 +600,7 @@ function enrichWorkSeries(work){
       long: cur.long || spec.long,
       imgs,
       credits,
-      ar: imgs.map(()=>1.5)
+      ar: imgs.map(()=>0)
     });
     if(spec.long || cur.long) piece.long = true;
     return piece;
@@ -530,7 +670,7 @@ function enrichWorkSeries(work){
       en: work.en,
       imgs: [src],
       credits: [(work.credits&&work.credits[i])||''],
-      ar: [1.5]
+      ar: [0]
     }));
     work.lay = layFromWs(work.ws);
   }
@@ -551,12 +691,67 @@ async function loadSeriesMeta(){
   }
 }
 
+function setFigureAspect(fig, ar){
+  if(!fig || !ar || !isFinite(ar) || ar<=0) return;
+  fig.style.aspectRatio = String(ar);
+  fig.classList.toggle('w', ar>1.3);
+}
+
+function storeAspect(pIndex, imgIndex, ar){
+  if(!isFinite(ar) || ar<=0) return;
+  if(pIndex>=0 && P[pIndex]){
+    if(!P[pIndex].ar) P[pIndex].ar = [];
+    P[pIndex].ar[imgIndex] = ar;
+    if(P[pIndex].ws){
+      let o=0;
+      for(const w of P[pIndex].ws){
+        const len=(w.imgs||[]).length;
+        if(imgIndex<o+len){
+          if(!w.ar) w.ar=[];
+          w.ar[imgIndex-o]=ar;
+          break;
+        }
+        o+=len;
+      }
+    }
+  }else if(pIndex<0 && WK){
+    if(!WK.ar) WK.ar=[];
+    WK.ar[imgIndex]=ar;
+  }
+}
+
+function bindFigureAspects(scope){
+  const root = scope || document;
+  root.querySelectorAll('figure.f[data-o], figure.f[data-p]').forEach(fig=>{
+    const img = fig.querySelector(':scope > img');
+    if(!img) return;
+    const apply = ()=>{
+      const w=img.naturalWidth, h=img.naturalHeight;
+      if(!w||!h) return;
+      const ar=w/h;
+      const o = fig.hasAttribute('data-o') ? +fig.dataset.o : -1;
+      const p = fig.hasAttribute('data-p') ? +fig.dataset.p : -1;
+      const k = fig.hasAttribute('data-k') ? +fig.dataset.k : 0;
+      if(o>=0) storeAspect(o, 0, ar);
+      else if(p===-1) storeAspect(-1, k, ar);
+      else if(p>=0) storeAspect(p, k, ar);
+      setFigureAspect(fig, ar);
+    };
+    if(img.complete && img.naturalWidth) apply();
+    else img.addEventListener('load', apply, {once:true});
+  });
+}
+
 function paintLists(){
   P.forEach(p=>{if(p.ws){p.imgs=p.ws.flatMap(w=>w.imgs);p.ar=p.ws.flatMap(w=>w.ar);p.credits=p.ws.flatMap(w=>w.credits||[])}});
   $('#mn').innerHTML=P.map((p,i)=>`<button data-i="${i}" data-h><span class="a">${p.t}</span><span class="b">${p.t}</span></button>`).join('');
-  $('#gl').innerHTML=P.map((p,i)=>`<section class="pj" id="p${i}" data-i="${i}">`+
-   `<figure class="f ${i%2?'l':'r'}${(p.ar[0]||0)>1.3?' w':''}${p.lay?' stk':''}" data-o="${i}" data-h style="aspect-ratio:${p.ar[0]||1}">${(p.lay||[]).map((x,j)=>`<div class="lay" style="--k:${j+1}">${p.imgs[x]?`<img src="${esc(p.imgs[x])}" alt="" loading="lazy">`:'<div class="ph"></div>'}</div>`).reverse().join('')}${im(p,i,0,i>=3)}<figcaption class="m">(${i+1})${p.lay?' → '+p.ws.length:''}</figcaption></figure>`+`</section>`).join('');
+  $('#gl').innerHTML=P.map((p,i)=>{
+    const ar0 = (p.ar&&p.ar[0]) || 0;
+    return `<section class="pj" id="p${i}" data-i="${i}">`+
+   `<figure class="f ${i%2?'l':'r'}${ar0>1.3?' w':''}${p.lay?' stk':''}" data-o="${i}" data-h style="aspect-ratio:${ar0||1}">${(p.lay||[]).map((x,j)=>`<div class="lay" style="--k:${j+1}">${p.imgs[x]?`<img src="${esc(p.imgs[x])}" alt="" loading="lazy">`:'<div class="ph"></div>'}</div>`).reverse().join('')}${im(p,i,0,i>=3)}<figcaption class="m">(${i+1})${p.lay?' → '+p.ws.length:''}</figcaption></figure>`+`</section>`;
+  }).join('');
   $('#ls').innerHTML=P.map((p,i)=>`${p.ser&&!(P[i-1]&&P[i-1].ser)?`<div class="sh m" ${B('Serie — '+SER.it,'Series — '+SER.en)}</div>`:''}<div class="row${p.ser?' sr':''}" id="r${i}" data-i="${i}" data-o="${i}" data-h><span class="m">${pad(i)}</span><div><h3>${p.t.split('\n')[0]}</h3><span class="m" ${B(p.te[0],p.te[1])}</span></div><span class="m">${p.y||''}</span><div class="th">${Array.from({length:Math.min(n(p),3)},(_,k)=>`<i>${p.imgs[k]?`<img src="${esc(p.imgs[k])}" alt="" loading="lazy">`:''}</i>`).join('')}</div></div>`).join('');
+  bindFigureAspects($('#gl'));
 }
 
 function finishPreloader(){
@@ -576,21 +771,25 @@ function showLoadError(err){
 async function boot(){
   try{
     const seriesReady = loadSeriesMeta();
+    const aboutReady = loadAbout();
     const works = await loadWorksFast();
     await seriesReady;
+    const aboutData = await aboutReady;
     P = works.map(normalizeWork).map(enrichWorkSeries);
     paintLists();
-    initApp();
+    initApp(aboutData);
     finishPreloader();
     refreshAppsScriptInBackground();
   }catch(err){
     showLoadError(err);
   }
 }
-function initApp(){
-const CV=[["Mostre", "Exhibitions", [[2026, "“Come quando fuori piove”, a cura di Renata Fabbri", "“Come quando fuori piove”, curated by Renata Fabbri"], ["", "Rassegna dedicata ai giovani artisti, museo MACCA, Peccioli", "Survey dedicated to young artists, MACCA museum, Peccioli"], [2025, "“La giostra”, Cremona Art Week"], ["", "“Camera oscura”, studio di Vittorio Corsini"], ["", "“Le due facce di Narciso”, interno 46"], ["", "“Filter Bubbles”, Museo MAIO, Cassina de’ Pecchi"], ["", "“La parabola del calabrone”, spazioContemporanea, Fondazione Clerici, Brescia"], ["", "“Riflessi”, spazio Big Santa Marta, Milano"], [2024, "“La memoria non tace”"], ["", "“Sguardi III”, Milano e Francoforte", "“Sguardi III”, Milan and Frankfurt"], ["", "Mostra d’arte diffusa, Massa Marittima", "Diffuse art exhibition, Massa Marittima"], ["", "“Maiastra”"], [2023, "“MUSELMANN”, omaggio ad Aldo Carpi, ex chiesa di San Carpoforo e Memoriale della Shoah, Milano", "“MUSELMANN”, tribute to Aldo Carpi, former church of San Carpoforo and Shoah Memorial, Milan"], [2022, "Collettiva con Marino Marini, Carla Tolomeo, Mirza Cizmic – Among Artists Featured in Milan (ArtLever)", "Group show with Marino Marini, Carla Tolomeo, Mirza Cizmic – Among Artists Featured in Milan (ArtLever)"]]], ["Curatele e testi critici", "Curating and critical writing", [[2024, "“Per al fine del Tempo”, Glenda Cinquegrana Art Consulting", "“Per al fine del Tempo”, Glenda Cinquegrana Art Consulting"], ["", "Testi critici per “Ovunque” di Fabrizio Fortini e Filippo Zoli e “Geometrie variabili” di Matteo Negri", "Critical texts for “Ovunque” by Fabrizio Fortini and Filippo Zoli and “Geometrie variabili” by Matteo Negri"], [2023, "Cura la bipersonale “S’i’ fosse foco, arderei ’l mondo” e la collettiva “Caliptra”", "Curates the two-person show “S’i’ fosse foco, arderei ’l mondo” and the group show “Caliptra”"]]], ["Premi", "Awards", [[2024, "Menzione d’onore, concorso Equita per Brera", "Honourable mention, Equita competition for Brera"]]], ["Formazione", "Education", [[2026, "Diploma magistrale in pittura, Accademia di Belle Arti di Brera, Milano", "Master’s degree in painting, Brera Academy of Fine Arts, Milan"]]]];
-$('#cv').innerHTML=CV.map(c=>`<h4 class="m" ${B(c[0],c[1])}</h4>`+c[2].map(r=>`<div><span class="m">${r[0]}</span><span ${B(r[1],r[2]||r[1])}</span></div>`).join('')).join('');
-
+function initApp(aboutData){
+const FALLBACK_CV=[["Mostre", "Exhibitions", [[2026, "“Come quando fuori piove”, a cura di Renata Fabbri", "“Come quando fuori piove”, curated by Renata Fabbri"], ["", "Rassegna dedicata ai giovani artisti, museo MACCA, Peccioli", "Survey dedicated to young artists, MACCA museum, Peccioli"], [2025, "“La giostra”, Cremona Art Week"], ["", "“Camera oscura”, studio di Vittorio Corsini"], ["", "“Le due facce di Narciso”, interno 46"], ["", "“Filter Bubbles”, Museo MAIO, Cassina de’ Pecchi"], ["", "“La parabola del calabrone”, spazioContemporanea, Fondazione Clerici, Brescia"], ["", "“Riflessi”, spazio Big Santa Marta, Milano"], [2024, "“La memoria non tace”"], ["", "“Sguardi III”, Milano e Francoforte", "“Sguardi III”, Milan and Frankfurt"], ["", "Mostra d’arte diffusa, Massa Marittima", "Diffuse art exhibition, Massa Marittima"], ["", "“Maiastra”"], [2023, "“MUSELMANN”, omaggio ad Aldo Carpi, ex chiesa di San Carpoforo e Memoriale della Shoah, Milano", "“MUSELMANN”, tribute to Aldo Carpi, former church of San Carpoforo and Shoah Memorial, Milan"], [2022, "Collettiva con Marino Marini, Carla Tolomeo, Mirza Cizmic – Among Artists Featured in Milan (ArtLever)", "Group show with Marino Marini, Carla Tolomeo, Mirza Cizmic – Among Artists Featured in Milan (ArtLever)"]]], ["Curatele e testi critici", "Curating and critical writing", [[2024, "“Per al fine del Tempo”, Glenda Cinquegrana Art Consulting", "“Per al fine del Tempo”, Glenda Cinquegrana Art Consulting"], ["", "Testi critici per “Ovunque” di Fabrizio Fortini e Filippo Zoli e “Geometrie variabili” di Matteo Negri", "Critical texts for “Ovunque” by Fabrizio Fortini and Filippo Zoli and “Geometrie variabili” by Matteo Negri"], [2023, "Cura la bipersonale “S’i’ fosse foco, arderei ’l mondo” e la collettiva “Caliptra”", "Curates the two-person show “S’i’ fosse foco, arderei ’l mondo” and the group show “Caliptra”"]]], ["Premi", "Awards", [[2024, "Menzione d’onore, concorso Equita per Brera", "Honourable mention, Equita competition for Brera"]]], ["Formazione", "Education", [[2026, "Diploma magistrale in pittura, Accademia di Belle Arti di Brera, Milano", "Master’s degree in painting, Brera Academy of Fine Arts, Milan"]]]];
+if(aboutData) renderAbout(aboutData);
+else {
+  $('#cv').innerHTML=FALLBACK_CV.map(c=>`<h4 class="m" ${B(c[0],c[1])}</h4>`+c[2].map(r=>`<div><span class="m">${r[0]}</span><span ${B(r[1],r[2]||r[1])}</span></div>`).join('')).join('');
+}
 /* language */
 const nw=s=>s.split('\n').map(p=>{for(let k=0;k<2;k++)p=p.replace(/(^|\s)(\p{L}{1,2}) (?=\S)/gu,'$1$2\u00a0');return p.replace(/ (\S+)$/,'\u00a0$1')}).join('\n');
 function setLang(l){L=l;document.documentElement.lang=l;$$('[data-it]').forEach(e=>e.textContent=nw(e.dataset[l]));$$('[data-l]').forEach(b=>b.classList.toggle('on',b.dataset.l==l))}
@@ -663,12 +862,12 @@ let hy=0;const tl=(p,j)=>[p.y,p.te&&p.te[j],p.d].filter(Boolean).join(' — ');
 const openPj=i=>{location.hash='progetto-'+(i+1)};
 function renderPj(i){const p=P[i],pr=(i+P.length-1)%P.length,nx=(i+1)%P.length;cp=i;
  $('#pp').innerHTML=`<div class="ph2"><div class="pi"><button class="m" id="bkh" data-h ${B('← TUTTI I PROGETTI','← ALL PROJECTS')}</button>${p.ser?`<p class="m" ${B('Serie “'+SER.it+'” · '+p.ser+'/5','Series “'+SER.en+'” · '+p.ser+'/5')}</p>`:''}<h1>${p.t}</h1>${p.sub?`<p class="m">(${p.sub})</p>`:''}<p class="m" ${B(tl(p,0),tl(p,1))}</p><p ${B(p.it,p.en||p.it)}</p>${p.link?`<p class="m"><a href="${p.link}" target="_blank" rel="noopener" data-h ${B('GUARDA IL VIDEO','WATCH THE VIDEO')}</a></p>`:''}<p class="m">${pad(i)} / ${P.length}</p></div><div class="pc">`+
- Array.from({length:n(p)},(_,k)=>`<figure class="f ${k%2?'l':'r'}${p.ar[k]>1.3?' w':''}" data-p="${i}" data-k="${k}" data-h style="aspect-ratio:${p.ar[k]||.8}">${im(p,i,k)}<figcaption class="m">(${k+1})</figcaption></figure>`).join('')+
- `</div></div><div class="pn m"><button data-bk="${pr}" data-h>← ${P[pr].t}</button><button data-bk="${nx}" data-h>${P[nx].t} →</button></div>`;setLang(L)}
+ Array.from({length:n(p)},(_,k)=>`<figure class="f ${k%2?'l':'r'}${(p.ar[k]||0)>1.3?' w':''}" data-p="${i}" data-k="${k}" data-h style="aspect-ratio:${p.ar[k]||.8}">${im(p,i,k)}<figcaption class="m">(${k+1})</figcaption></figure>`).join('')+
+ `</div></div><div class="pn m"><button data-bk="${pr}" data-h>← ${P[pr].t}</button><button data-bk="${nx}" data-h>${P[nx].t} →</button></div>`;setLang(L);bindFigureAspects($('#pp'))}
 function renderWk(i,wi){const p=P[i],w=p.ws[wi],W=p.ws.length,pr=(wi+W-1)%W,nx=(wi+1)%W;cp=-1;WK={t:w.t,imgs:w.imgs,ar:w.ar,credits:w.credits||[]};SERK[i]=wi;
  $('#pp').innerHTML=`<div class="ph2${w.long?' lng':''}"><div class="pi"><button class="m" data-bk="${i}" data-h>← ${p.t}</button><h1>${w.t}</h1><p class="m" ${B(tl(w,0),tl(w,1))}</p><p ${B(w.it,w.en||w.it)}</p></div><div class="pc">`+
- w.imgs.map((s,k)=>`<figure class="f ${k%2?'l':'r'}${w.ar[k]>1.3?' w':''}" data-p="-1" data-k="${k}" data-h style="aspect-ratio:${w.ar[k]}"><img src="${esc(s)}" alt="${esc(w.t)} ${k+1}" loading="lazy" draggable="false"><figcaption class="m">(${k+1})</figcaption></figure>`).join('')+
- `</div></div><div class="pn m"><button data-wk="${i+1}-${pr+1}" data-h>← ${p.ws[pr].t}</button><button data-wk="${i+1}-${nx+1}" data-h>${p.ws[nx].t} →</button></div>`;setLang(L)}
+ w.imgs.map((s,k)=>`<figure class="f ${k%2?'l':'r'}${(w.ar[k]||0)>1.3?' w':''}" data-p="-1" data-k="${k}" data-h style="aspect-ratio:${w.ar[k]||.8}"><img src="${esc(s)}" alt="${esc(w.t)} ${k+1}" loading="lazy" draggable="false"><figcaption class="m">(${k+1})</figcaption></figure>`).join('')+
+ `</div></div><div class="pn m"><button data-wk="${i+1}-${pr+1}" data-h>← ${p.ws[pr].t}</button><button data-wk="${i+1}-${nx+1}" data-h>${p.ws[nx].t} →</button></div>`;setLang(L);bindFigureAspects($('#pp'))}
 function route(){const m=/^#progetto-(\d+)(?:-opera-(\d+))?$/.exec(location.hash),i=m?+m[1]-1:-1,wi=m&&m[2]?+m[2]-1:-1,on=document.body.classList.contains('pp');
  about(false);shut();
  if(P[i]){if(!on)hy=scrollY;SW=null;GO=null;document.body.classList.add('pp');scrollTo({top:0,behavior:'instant'});(wi>=0&&P[i].ws&&P[i].ws[wi]?renderWk:P[i].ws?renderSer:renderPj)(i,wi)}
