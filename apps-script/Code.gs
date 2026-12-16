@@ -14,28 +14,50 @@ var SHEET_ID = '1anDpqTO2UTa74BHvwwvTNntYRfvMWSJHxs9yFl3q7kc';
 var SHEET_NAME = 'pito_opere';
 // Tab curriculum: pito_cv (creato da setupCvSheet)
 var DRIVE_ROOT_ID = '1xvhCervSyjqi6KsJ0KW77O4sFtjVQsgT'; // cartella immagini
+var POPUP_FOLDER_ID = '1udBQq_C4a4mCMYbJLJG0Nh0eDkQqfF9r'; // cartella popup (volantino mostra)
 
 var WEB_EXT = { jpg: 1, jpeg: 1, png: 1, webp: 1, gif: 1 };
-var CACHE_KEY = 'pito_works_json_v2';
+var CACHE_KEY = 'pito_works_json_v3';
 var CACHE_SEC = 21600; // 6 ore — rebuild con ?refresh=1
 var CACHE_CHUNK = 90000; // CacheService ~100KB/chiave
 
 function doGet(e) {
   try {
+    var only = e && e.parameter ? String(e.parameter.only || '') : '';
+    // Popup sempre fresco da Drive (come le foto): niente cache 6h
+    if (only === 'popup') {
+      return ContentService
+        .createTextOutput(JSON.stringify({
+          ok: true,
+          popup: buildPopup_(),
+          generatedAt: new Date().toISOString(),
+          source: 'drive-popup'
+        }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
     var refresh = e && e.parameter && String(e.parameter.refresh || '') === '1';
     if (!refresh) {
       var cached = cacheGet_(CACHE_KEY);
       if (cached) {
-        return ContentService
-          .createTextOutput(cached)
-          .setMimeType(ContentService.MimeType.JSON);
+        // opere in cache, ma popup riletto da Drive a ogni richiesta
+        try {
+          var obj = JSON.parse(cached);
+          obj.popup = buildPopup_();
+          obj.generatedAt = new Date().toISOString();
+          return ContentService
+            .createTextOutput(JSON.stringify(obj))
+            .setMimeType(ContentService.MimeType.JSON);
+        } catch (errCached) {}
       }
     }
 
     var works = buildWorks_();
+    var popup = buildPopup_();
     var payload = JSON.stringify({
       ok: true,
       works: works,
+      popup: popup,
       generatedAt: new Date().toISOString(),
       source: 'sheet+drive',
       cachedForSec: CACHE_SEC
@@ -49,6 +71,62 @@ function doGet(e) {
     return ContentService
       .createTextOutput(JSON.stringify({ ok: false, error: String(err) }))
       .setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+/**
+ * Volantino popup: solo immagini nella ROOT della cartella Drive "popup".
+ * - Nessuna immagine in root → null (niente modal / bottone sul sito)
+ * - File spostati in sottocartella "old" (o "backup") → ignorati
+ * - Opzionale: titolo.txt nella root per il titolo
+ */
+function buildPopup_() {
+  try {
+    var folder = DriveApp.getFolderById(POPUP_FOLDER_ID);
+    // Solo file nella root: getFiles() non entra in "old" / altre sottocartelle
+    var files = folder.getFiles();
+    var images = [];
+    var title = '';
+    while (files.hasNext()) {
+      var f = files.next();
+      var name = f.getName();
+      var ext = extension_(name);
+      if (/^titolo\.txt$/i.test(String(name).trim())) {
+        try {
+          title = String(f.getBlob().getDataAsString('UTF-8') || '').trim();
+        } catch (errT) {}
+        continue;
+      }
+      if (!WEB_EXT[ext]) continue;
+      // sicurezza: ignora nomi tipo "old/…" se mai apparissero come file
+      if (/^(old|backup)([\/\\]|$)/i.test(String(name).trim())) continue;
+      images.push({ id: f.getId(), name: name });
+    }
+    if (!images.length) return null;
+    images.sort(function (a, b) {
+      return naturalCompare_(a.name, b.name);
+    });
+    var img = images[0];
+    var file = DriveApp.getFileById(img.id);
+    try {
+      file.setSharing(
+        DriveApp.Access.ANYONE_WITH_LINK,
+        DriveApp.Permission.VIEW
+      );
+    } catch (errShare) {}
+    var ver = 0;
+    try { ver = file.getLastUpdated().getTime(); } catch (errVer) {}
+    return {
+      title: title || 'MOSTRA IN ATTO',
+      // #t= forza il browser a riprendere l’immagine se cambia su Drive
+      image: driveImageUrl_(img.id) + '#t=' + ver,
+      fileId: img.id,
+      name: img.name,
+      updatedAt: ver || null
+    };
+  } catch (err) {
+    Logger.log('buildPopup_ ' + err);
+    return null;
   }
 }
 
@@ -464,8 +542,13 @@ function shareImagesFolderOnce() {
   var root = DriveApp.getFolderById(DRIVE_ROOT_ID);
   root.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
   shareFolderRecursive_(root, 0);
+  try {
+    var popup = DriveApp.getFolderById(POPUP_FOLDER_ID);
+    popup.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    shareFolderRecursive_(popup, 0);
+  } catch (errPop) {}
   clearWorksCache();
-  Logger.log('Sharing ok su cartella immagini');
+  Logger.log('Sharing ok su cartella immagini (+ popup)');
 }
 
 function shareFolderRecursive_(folder, depth) {

@@ -42,6 +42,7 @@ Alternativa con Apps Script: esegui **`setupCvSheet`** (o **`forceSetupCvSheet`*
 | `sezione_it` / `sezione_en` | Intestazione sezione (`Mostre` / `Exhibitions`, …); vuoto per `bio` |
 | `anno` | Anno (può restare vuoto sotto la stessa sezione) |
 | `testo_it` / `testo_en` | Testo IT/EN (per `bio`: più paragrafi separati da riga vuota) |
+| `link` | (opzionale) URL della mostra: sul sito il nome diventa cliccabile. Se manca, il sito usa il primo `https://…` trovato in `testo_it` |
 
 Contatti (email / Instagram) restano in `index.html`.
 
@@ -85,10 +86,26 @@ La Web App mette in cache la risposta per **6 ore**.
 **Non** condividere i file a ogni richiesta (era la causa della lentezza).
 Se le immagini non si aprono, esegui **una volta** `shareImagesFolderOnce` dall’editor.
 
+## Popup mostra (cartella Drive `popup`)
+
+Il modal all’apertura del sito legge la cartella Drive **`popup`** (accanto a `immagini`).
+
+| Contenuto cartella | Effetto sul sito |
+|--------------------|------------------|
+| **vuota** (o solo sottocartella **`old`**) | nessun modal, nessun bottone in header |
+| **1+ immagini in root** (jpg/png/webp/…) | mostra la prima + bottone **MOSTRA IN ATTO** |
+| immagini spostate in **`old/`** (o `backup/`) | ignorate → popup e bottone spariscono |
+| file opzionale **`titolo.txt`** (in root) | testo del titolo (default: `MOSTRA IN ATTO`) |
+
+Il popup si aggiorna **a ogni caricamento** della pagina (`…/exec?only=popup`, senza cache 6h): basta cambiare/rimuovere il file in Drive e ricaricare il sito.
+
+Fallback statico: `data/popup.json` (`image: null` = niente popup se Apps Script non risponde).
+
 ## Cosa aggiorna il sito
 
 - Modifichi il tab **`pito_opere`** → opere via OpenSheet al refresh pagina
 - Modifichi il tab **`pito_cv`** → bio / curriculum via OpenSheet al refresh pagina
 - Foto su GitHub `media/` + `data/media.json` → push
+- Cartella Drive **`popup`** → volantino modal (via Apps Script)
 - Apps Script / Drive → `?refresh=1` (cache 6h), poi il background update può applicarlo
 - Nuova opera → riga sul foglio + cartella Drive / media con lo stesso `cartella_drive`
