@@ -458,7 +458,7 @@ class Handler(SimpleHTTPRequestHandler):
             return
 
         if parsed.path in ("/", ""):
-            self.path = "/Pietro%20Coppi.html"
+            self.path = "/index.html"
         return super().do_GET()
 
     def log_message(self, fmt, *args):
