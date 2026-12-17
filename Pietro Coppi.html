@@ -888,9 +888,15 @@ function applyPopup(data){
     if(img){img.removeAttribute('src');img.alt=''}
     if(ttl) ttl.textContent='MOSTRA IN ATTO';
     syncPopupNav();
-    closePopup();
+    // teardown senza “dismiss”: altrimenti un null temporaneo blocca la proposta all’apertura
+    if(pop.classList.contains('on')){
+      pop.classList.remove('on');
+      if(!$('#lb').classList.contains('on') && !$('#ab').classList.contains('on')) document.body.style.overflow='';
+    }
     return;
   }
+  // nuova config valida: se non è ancora stata proposta, non restare bloccati da un teardown precedente
+  if(!popupShown) popupDismissed=false;
   if(ttl) ttl.textContent=POPUP.title;
   if(img){
     img.alt='Volantino — '+POPUP.title;
@@ -940,7 +946,7 @@ function openPopup(force){
   }
   // aspetta il primo paint dell’immagine se ancora in load
   if(img && !img.complete){
-    const once=()=>{img.removeEventListener('load',once);openPopup(force)};
+    const once=()=>{img.removeEventListener('load',once);openPopup(!!force)};
     img.addEventListener('load',once,{once:true});
     return;
   }
@@ -953,7 +959,8 @@ function openPopup(force){
 }
 function closePopup(){
   const pop=$('#pop');
-  if(!pop || !pop.classList.contains('on')){popupDismissed=true;return}
+  // solo chiusura esplicita (click/ESC): non marcare dismiss se non era aperto
+  if(!pop || !pop.classList.contains('on')) return;
   popupDismissed=true;
   pop.classList.remove('on');
   setTimeout(()=>{
