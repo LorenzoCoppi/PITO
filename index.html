@@ -43,6 +43,9 @@ main{padding:calc(var(--sa) + 110px) 0 160px;overflow-x:clip}
 .tx p{max-width:44ch;margin-top:10px}
 .f{position:relative;width:min(var(--w,440px),calc(100vw - 2*var(--gut)));margin:0 auto clamp(22px,3.5vh,40px);cursor:pointer}
 .f.w{--w:660px}
+#gl .pj .f{transform:scale(var(--s,.9));transform-origin:center center;will-change:transform;margin-top:clamp(6px,1vh,12px);margin-bottom:clamp(6px,1vh,12px)}
+#gl .pj .f.stk{margin-bottom:clamp(14px,2vh,22px)}
+#gl .pj.on .f{--s:1}
 .ph,.f img{width:100%;height:100%;display:block;object-fit:cover}
 .ph{background:#ececec;color:#a8a8a8;display:flex;align-items:center;justify-content:center}
 .f figcaption{position:absolute;bottom:0}
@@ -136,7 +139,7 @@ main{padding-top:calc(var(--sa) + 128px)}
 .ph2{display:block}.pi{padding:0 16px;margin:0 auto 36px;max-width:560px}.sp{min-height:0}.spin{display:block;position:static;height:auto}.sp .pi{max-height:none;margin-bottom:14px}.hz{height:52vh;min-height:0;margin-right:0;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch}.hs{flex-basis:78%}.hz::before,.hz::after{flex-basis:11%}.hs img{max-height:46vh}.hs .ph{height:46vh}
 #pv,#nx{font-size:24px;padding:10px}#lbx{right:16px}#cred{max-width:min(100%,240px);margin-top:6px;font-size:11px}
 }
-@media(prefers-reduced-motion:reduce){*{transition-duration:.01s!important}html{scroll-behavior:auto}}
+@media(prefers-reduced-motion:reduce){*{transition-duration:.01s!important}html{scroll-behavior:auto}#gl .pj .f{transform:none!important}}
 </style></head>
 <body>
 
@@ -799,7 +802,20 @@ setLang('it');
 function act(i){const bs=$$('#mn .b'),ex=Math.max(20,(bs[i]?bs[i].offsetHeight:0)/2+12);$$('#mn button').forEach((b,j)=>{const r=j-i;b.style.setProperty('--y',(r*24+Math.sign(r)*ex)+'px');b.style.setProperty('--d',Math.abs(r));b.style.pointerEvents=Math.abs(r)>2?'none':'';b.classList.toggle('on',j==i)});if(innerWidth<=820)$$('#mn button')[i].scrollIntoView({inline:'center',block:'nearest'})}
 let cur=-1,tk2=0;
 function near(){tk2=0;const b0=document.body.classList;if(b0.contains('pp'))return;const c=innerHeight/2;let b=0,bd=1e9;
- $$(b0.contains('ls')?'.row':'.pj').forEach(e=>{const r=e.getBoundingClientRect(),d=Math.abs((r.top+r.bottom)/2-c);if(d<bd){bd=d;b=+e.dataset.i}});
+ const ls=b0.contains('ls'), span=Math.max(220,innerHeight*.55);
+ $$(ls?'.row':'.pj').forEach(e=>{
+  const r=e.getBoundingClientRect(),d=Math.abs((r.top+r.bottom)/2-c);
+  if(d<bd){bd=d;b=+e.dataset.i}
+  if(!ls){
+   const fig=e.querySelector('.f');
+   if(fig){
+    const t=Math.min(1,d/span);
+    fig.style.setProperty('--s',(1-t*.12).toFixed(4));
+   }
+   e.classList.toggle('on',false);
+  }
+ });
+ if(!ls){const on=$('#p'+b);if(on)on.classList.add('on')}
  if(b!=cur){cur=b;act(b)}}
 const tick=()=>{if(!tk2)tk2=requestAnimationFrame(near)};
 addEventListener('scroll',tick,{passive:true});addEventListener('resize',tick);near();
