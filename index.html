@@ -188,7 +188,7 @@ main{padding-top:calc(var(--sa) + 128px)}
 <button class="m" id="popx" data-h data-it="CHIUDI ×" data-en="CLOSE ×">CHIUDI ×</button>
 <div class="box">
 <p class="ttl" id="pop-ttl">MOSTRA IN ATTO</p>
-<img id="pop-img" src="" alt="" decoding="async">
+<img id="pop-img" src="" alt="" decoding="async" referrerpolicy="no-referrer">
 </div>
 </div>
 
@@ -845,7 +845,8 @@ function paintLists(){
   syncFigWide($('#gl'));
 }
 
-let POPUP=null, popupShown=false, popupDismissed=false;
+let POPUP=null, popupShown=false, popupDismissed=false, popupFallbackTried=false;
+const POPUP_FALLBACK_IMAGE='popup/mostra-in-atot.jpeg';
 
 function normalizePopup(data){
   if(data===null) return null;
@@ -863,10 +864,24 @@ function syncPopupNav(){
   if(!nP) return;
   nP.hidden=!POPUP || !POPUP.image;
 }
+function tryPopupFallback(){
+  if(!POPUP || popupFallbackTried) return false;
+  if(POPUP.image===POPUP_FALLBACK_IMAGE) return false;
+  popupFallbackTried=true;
+  POPUP={...POPUP,image:POPUP_FALLBACK_IMAGE};
+  const img=$('#pop-img');
+  if(img){
+    img.referrerPolicy='no-referrer';
+    img.src=POPUP_FALLBACK_IMAGE;
+  }
+  syncPopupNav();
+  return true;
+}
 function applyPopup(data){
   // null esplicito = spegni; undefined/omit = lascia com'è
   if(data===undefined) return;
   POPUP=normalizePopup(data);
+  popupFallbackTried=false;
   const pop=$('#pop'), img=$('#pop-img'), ttl=$('#pop-ttl');
   if(!pop) return;
   if(!POPUP){
@@ -879,6 +894,7 @@ function applyPopup(data){
   if(ttl) ttl.textContent=POPUP.title;
   if(img){
     img.alt='Volantino — '+POPUP.title;
+    img.referrerPolicy='no-referrer';
     // riassegna sempre: l’URL Drive può avere #t= aggiornato a ogni load
     img.src=POPUP.image;
   }
@@ -918,7 +934,16 @@ function openPopup(force){
   if(!pop || !POPUP || !POPUP.image) return;
   if(!force && (popupShown || popupDismissed)) return;
   if(pop.classList.contains('on')) return;
-  if(img && img.complete && img.naturalWidth===0){POPUP=null;syncPopupNav();return}
+  if(img && img.complete && img.naturalWidth===0){
+    if(tryPopupFallback()) return;
+    POPUP=null;syncPopupNav();return;
+  }
+  // aspetta il primo paint dell’immagine se ancora in load
+  if(img && !img.complete){
+    const once=()=>{img.removeEventListener('load',once);openPopup(force)};
+    img.addEventListener('load',once,{once:true});
+    return;
+  }
   popupShown=true;
   popupDismissed=false;
   document.body.style.overflow='hidden';
@@ -943,7 +968,13 @@ $('#nP').addEventListener('click',()=>{
   if(ab) ab.classList.remove('on');
   openPopup(true);
 });
-$('#pop-img').addEventListener('error',()=>{POPUP=null;syncPopupNav();closePopup()});
+$('#pop-img').addEventListener('error',()=>{
+  if(tryPopupFallback()) return;
+  POPUP=null;syncPopupNav();closePopup();
+});
+$('#pop-img').addEventListener('load',()=>{
+  if(!popupShown && !popupDismissed && document.body.classList.contains('rd') && POPUP) openPopup();
+});
 addEventListener('keydown',e=>{if(e.key==='Escape' && $('#pop').classList.contains('on')){e.preventDefault();closePopup()}});
 syncPopupNav();
 
